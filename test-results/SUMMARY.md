@@ -31,6 +31,7 @@ Each check ran on a copy of the exe in an unrelated folder, with `PATH` reduced 
 | Single instance | A second launch activated the first and exited in 3.1 s with code 0 |
 | Startup at login | The Run-key command is `"<exe path>" --minimized`. With *Start in the tray at login* on, the window stays hidden; a manual launch shows it |
 | Desktop shortcut | The `.lnk` is created through WScript.Shell with the correct target, arguments and icon |
+| Desktop widget (added later) | `--widget` smoke run: `widget=True`. The widget rendered from the exe with the clock, next event, objective, focus timer and progress. `tests/test_widget.py`: 4/4 pass on the real Windows platform. Full suite now **62 passed, 1 skipped** |
 | No console window | Built with `console=False`; stdout and stderr go to `%LOCALAPPDATA%\OBSIDIAN\logs` |
 
 ## Not tested here (needs your accounts)

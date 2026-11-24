@@ -43,6 +43,8 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
                    help="diagnostics: start, write a report to the data folder and quit after SECONDS")
     p.add_argument("--screenshot", metavar="PNG", help="diagnostics: save a screenshot of the window")
     p.add_argument("--page", default="dashboard", help="diagnostics: page to open")
+    p.add_argument("--widget", action="store_true", help="also show the desktop widget for this session")
+    p.add_argument("--widget-screenshot", metavar="PNG", help="diagnostics: save a screenshot of the widget")
     args, _unknown = p.parse_known_args(argv)
     return args
 
@@ -141,16 +143,20 @@ def main(argv: list[str] | None = None) -> int:
                     and QSystemTrayIcon.isSystemTrayAvailable())
     if not start_hidden:
         win.show_and_raise()
+    if ctx.settings.get("widget_enabled") or args.widget:
+        win.set_widget_visible(True)
     hub.sync.start()
 
     if args.smoke_test:
         def finish() -> None:
             if args.screenshot:
                 win.grab().save(args.screenshot)
+            if args.widget_screenshot and win.widget.isVisible():
+                win.widget.grab().save(args.widget_screenshot)
             report = config.data_dir() / "smoke-test.txt"
             report.write_text(
                 f"ok version={__version__} frozen={config.is_frozen()} visible={win.isVisible()} "
-                f"page={win.current_page()} tray={win.tray is not None} "
+                f"page={win.current_page()} tray={win.tray is not None} widget={win.widget.isVisible()} "
                 f"font={theme.FONT_FAMILY} db={ctx.db.path} schema={ctx.db.schema_version} "
                 f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}]\n",
                 encoding="utf-8")

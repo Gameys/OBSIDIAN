@@ -27,6 +27,7 @@ from obsidian.ui.pages.goals import GoalsPage
 from obsidian.ui.pages.settings import SettingsPage
 from obsidian.ui.pages.tasks import TasksPage
 from obsidian.ui.rows import TaskDialog
+from obsidian.ui.widget import DesktopWidget
 from obsidian.ui.widgets import Toast, label
 
 log = logging.getLogger(__name__)
@@ -103,6 +104,9 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: TaskDialog(ctx, self).exec())
         QShortcut(QKeySequence("Ctrl+R"), self, activated=hub.sync.sync_now)
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.quit)
+
+        # desktop widget
+        self.widget = DesktopWidget(ctx, hub, self._open_from_widget)
 
         # tray
         self.tray: QSystemTrayIcon | None = None
@@ -207,6 +211,11 @@ class MainWindow(QMainWindow):
         sync.triggered.connect(self.hub.sync.sync_now)
         menu.addAction(sync)
         menu.addSeparator()
+        self.tray_widget = QAction("Show desktop widget", menu)
+        self.tray_widget.setCheckable(True)
+        self.tray_widget.setChecked(bool(self.ctx.settings.get("widget_enabled")))
+        self.tray_widget.toggled.connect(lambda v: self.ctx.settings.set("widget_enabled", v))
+        menu.addAction(self.tray_widget)
         self.tray_top = QAction("Always on top", menu)
         self.tray_top.setCheckable(True)
         self.tray_top.setChecked(bool(self.ctx.settings.get("always_on_top")))
@@ -293,6 +302,9 @@ class MainWindow(QMainWindow):
         if engine.elapsed() > 0:
             engine.pause()
             engine.reset()  # records a partial focus session
+        if self.widget.isVisible():
+            self.widget._save_position()
+        self.widget.close()
         if self.tray:
             self.tray.hide()
         QApplication.quit()
@@ -338,6 +350,23 @@ class MainWindow(QMainWindow):
     def _on_setting(self, key: str, value) -> None:
         if key == "always_on_top":
             self.set_always_on_top(bool(value))
+        elif key == "widget_enabled":
+            self.set_widget_visible(bool(value))
+
+    def set_widget_visible(self, on: bool) -> None:
+        if on:
+            self.widget.show_widget()
+        else:
+            self.widget.hide()
+        if self.tray and self.tray_widget.isChecked() != on:
+            self.tray_widget.blockSignals(True)
+            self.tray_widget.setChecked(on)
+            self.tray_widget.blockSignals(False)
+
+    def _open_from_widget(self) -> None:
+        if not self.isVisible():
+            self.navigate("dashboard")
+        self.show_and_raise()
 
     def _on_focus_tick(self, snap: FocusSnapshot) -> None:
         active = snap.running or snap.started

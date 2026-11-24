@@ -127,6 +127,11 @@ def main(out_dir: str) -> None:
             app.processEvents()
         win.grab().save(str(out / f"{key}.png"))
         print("saved", key)
+    ctx.settings.set("widget_enabled", True)
+    for _ in range(5):
+        app.processEvents()
+    win.widget.grab().save(str(out / "widget.png"))
+    print("saved widget")
     win.quit()
 
 

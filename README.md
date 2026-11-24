@@ -10,6 +10,7 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Goals** | Daily objectives with one primary objective, completion tracking, carry-over from yesterday, a 30-day history chart, a streak and a completion rate |
 | **Focus** | Pomodoro timer with custom durations; start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
 | **Analytics** | Daily and weekly focus hours, tasks completed, average session length, completion rate, streaks and a productivity history table |
+| **Desktop widget** | Compact, draggable card on the desktop with the clock, next event, primary objective, focus timer and progress |
 | **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
 
 ---
@@ -46,6 +47,13 @@ Turn off *Launch at Windows startup* in Settings, quit from the tray menu and de
 - **Tray icon:** click it to show or hide the window. Right-click it to start or pause focus, add a new task, sync the calendar, toggle always-on-top or quit.
 - **Closing the window** keeps OBSIDIAN running in the tray. You can change this in Settings under *Keep running when closed*. To exit completely, use **Quit** in the tray menu or press `Ctrl+Q`.
 - **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
+- **Desktop widget:** turn it on from the tray menu (*Show desktop widget*) or in **Settings → Desktop widget**. It's a compact card with the clock, next event and countdown, your primary objective (tick it off right there), the focus timer with play and pause, and today's progress.
+  - **Moving it:** drag it anywhere. It remembers its position, including on other monitors.
+  - **Opening OBSIDIAN:** double-click the widget.
+  - **Options:** right-click it, or use the ⚙ button.
+  - **Layer:** by default it sits on the desktop behind your windows. Turn on *Keep widget above other windows* to make it float on top instead.
+  - **At sign-in:** the widget also appears when OBSIDIAN starts in the tray.
+  - **Limits:** Windows' Win+D "show desktop" hides it until you click a window again. It can't be added to the Windows 11 Widgets board (Win+W), which only accepts Store-packaged apps.
 - **Daily progress** is the average of three parts, each capped at 100%: today's objectives completed, focus minutes against your daily target, and tasks completed against your daily target. The objectives part counts only on days that have objectives.
 - Starting a second copy of OBSIDIAN brings the running window to the front.
 

@@ -55,6 +55,28 @@ class SettingsPage(Page):
             win.body.addWidget(SettingRow(title, desc, sw))
         left.addWidget(win)
 
+        # Desktop widget ----------------------------------------------------------
+        wcard = Card("Desktop widget")
+        for key, title, desc in (
+            ("widget_enabled", "Show desktop widget",
+             "A compact card with the clock, next event, objective, focus timer and progress. "
+             "Drag to move; double-click to open OBSIDIAN."),
+            ("widget_on_top", "Keep widget above other windows",
+             "Off: the widget sits on the desktop behind your windows."),
+        ):
+            sw = ToggleSwitch(bool(ctx.settings.get(key)))
+            sw.toggled.connect(lambda v, k=key: ctx.settings.set(k, v))
+            self.toggles[key] = sw
+            if key != "widget_enabled":
+                wcard.body.addWidget(divider())
+            wcard.body.addWidget(SettingRow(title, desc, sw))
+        wcard.body.addWidget(divider())
+        reset = button("Reset position", "", "pin")
+        reset.clicked.connect(lambda: (hub.ctx.settings.set("widget_enabled", True),
+                                       self.window().widget.reset_position()))
+        wcard.body.addWidget(SettingRow("Widget position", "Move the widget back to the top-right corner.", reset))
+        left.addWidget(wcard)
+
         # Daily targets ---------------------------------------------------------
         targets = Card("Daily targets")
         self.focus_target = QSpinBox()

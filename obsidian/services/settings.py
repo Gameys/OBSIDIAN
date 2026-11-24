@@ -25,6 +25,9 @@ DEFAULTS: dict[str, Any] = {
     "window_geometry": None,
     "window_state": None,
     "tray_hint_shown": False,
+    "widget_enabled": False,        # compact desktop widget visible
+    "widget_on_top": False,         # True: float above windows; False: sit on the desktop layer
+    "widget_position": None,        # [x, y] of the widget's top-left corner
 }
 
 _INT_RULES = {
