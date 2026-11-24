@@ -380,8 +380,9 @@ class SettingRow(QWidget):
         text = QVBoxLayout()
         text.setSpacing(2)
         text.addWidget(label(title, "body"))
-        if description:
-            text.addWidget(label(description, "muted", wrap=True))
+        self.description_label = label(description, "muted", wrap=True)
+        self.description_label.setVisible(bool(description))
+        text.addWidget(self.description_label)
         lay.addLayout(text, 1)
         lay.addSpacing(16)
         lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)

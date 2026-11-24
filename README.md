@@ -46,6 +46,8 @@ Turn off *Launch at Windows startup* in Settings, quit from the tray menu and de
 
 - **Tray icon:** click it to show or hide the window. Right-click it to start or pause focus, add a new task, sync the calendar, toggle always-on-top or quit.
 - **Closing the window** keeps OBSIDIAN running in the tray. You can change this in Settings under *Keep running when closed*. To exit completely, use **Quit** in the tray menu or press `Ctrl+Q`.
+- **Restart:** right-click the tray icon → **Restart OBSIDIAN**, or use **Settings → Application → Restart**.
+- **Updating:** put the new build in a folder named `new` next to the exe, so the path is `…\new\OBSIDIAN.exe` (this is where `pyinstaller --distpath dist\new` writes it). OBSIDIAN checks for it every minute. When it finds one, it shows **Update ready · Restart** in the sidebar and **Install update and restart** in the tray menu. One click swaps the exe and restarts, and your data stays put. You can also use **Settings → Install update…** to pick a new `OBSIDIAN.exe` from anywhere.
 - **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
 - **Desktop widget:** turn it on from the tray menu (*Show desktop widget*) or in **Settings → Desktop widget**. It's a compact card with the clock, next event and countdown, your primary objective (tick it off right there), the focus timer with play and pause, and today's progress.
   - **Moving it:** drag it anywhere. It remembers its position, including on other monitors.

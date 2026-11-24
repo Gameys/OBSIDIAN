@@ -45,6 +45,9 @@ def parse_args(argv: list[str]) -> argparse.Namespace:
     p.add_argument("--screenshot", metavar="PNG", help="diagnostics: save a screenshot of the window")
     p.add_argument("--page", default="dashboard", help="diagnostics: page to open")
     p.add_argument("--widget", action="store_true", help="also show the desktop widget for this session")
+    p.add_argument("--wait-pid", type=int, default=0, help=argparse.SUPPRESS)
+    p.add_argument("--restarted", action="store_true", help=argparse.SUPPRESS)
+    p.add_argument("--smoke-update", action="store_true", help=argparse.SUPPRESS)  # diagnostics
     p.add_argument("--widget-screenshot", metavar="PNG", help="diagnostics: save a screenshot of the widget")
     args, _unknown = p.parse_known_args(argv)
     return args
@@ -86,13 +89,19 @@ def _instance_key() -> str:
         user = getpass.getuser()
     except Exception:
         user = "user"
-    return f"{APP_NAME}-{hashlib.sha1(user.encode()).hexdigest()[:12]}"
+    # Scoped to the data folder: copies using different data never hand off to each other.
+    scope = f"{user}|{str(config.data_dir()).lower()}"
+    return f"{APP_NAME}-{hashlib.sha1(scope.encode()).hexdigest()[:12]}"
 
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(sys.argv[1:] if argv is None else argv)
     setup_logging()
     log.info("Starting %s %s (frozen=%s)", APP_NAME, __version__, config.is_frozen())
+    from obsidian.integrations import updater
+    if args.wait_pid:
+        updater.wait_for_pid(args.wait_pid)  # restart: let the previous instance finish closing
+    updater.cleanup_old_versions(updater.current_exe())
 
     from PySide6.QtCore import QTimer
     from PySide6.QtNetwork import QLocalServer, QLocalSocket
@@ -130,10 +139,11 @@ def main(argv: list[str] | None = None) -> int:
 
     theme.apply(app)
     ctx = build_context()
-    try:
-        ctx.startup.refresh_path()
-    except OSError:
-        log.warning("Could not refresh startup entry")
+    if not args.smoke_test:
+        try:
+            ctx.startup.refresh_path()
+        except OSError:
+            log.warning("Could not refresh startup entry")
     hub = Hub(ctx)
     win = MainWindow(ctx, hub)
     if args.page:
@@ -146,6 +156,12 @@ def main(argv: list[str] | None = None) -> int:
         win.show_and_raise()
     if ctx.settings.get("widget_enabled") or args.widget:
         win.set_widget_visible(True)
+    previous = ctx.settings.get("last_run_version")
+    if previous and previous != __version__:
+        win.toast.show_message(f"OBSIDIAN updated to version {__version__}", "success", 5000)
+    elif args.restarted:
+        win.toast.show_message("OBSIDIAN restarted", "success")
+    ctx.settings.set("last_run_version", __version__)
     hub.sync.start()
 
     if args.smoke_test:
@@ -161,6 +177,9 @@ def main(argv: list[str] | None = None) -> int:
                 f"font={theme.FONT_FAMILY} db={ctx.db.path} schema={ctx.db.schema_version} "
                 f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}]\n",
                 encoding="utf-8")
+            if args.smoke_update and win.check_for_update():
+                win.install_pending_update()  # installs, then restarts into the new build
+                return
             win.quit()
         QTimer.singleShot(int(args.smoke_test * 1000), finish)
 

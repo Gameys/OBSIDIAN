@@ -2,14 +2,16 @@
 from __future__ import annotations
 
 import os
+from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
 
 from obsidian import __version__
 from obsidian.config import data_dir, is_frozen
 from obsidian.core.validation import ValidationError
 from obsidian.integrations.windows import create_desktop_shortcut, shortcut_path
+from obsidian.ui import theme
 from obsidian.ui.accounts import GooglePanel, ICloudPanel
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import Card, PageHeader, SettingRow, ToggleSwitch, button, divider, label, scroll_page
@@ -110,8 +112,29 @@ class SettingsPage(Page):
         folder_btn.clicked.connect(lambda: os.startfile(str(data_dir())))  # noqa: S606
         data.body.addWidget(SettingRow("Local data", str(data_dir()), folder_btn))
         data.body.addWidget(divider())
-        data.body.addWidget(label(f"OBSIDIAN {__version__}{'' if is_frozen() else ' (source)'} · "
-                                  "Tokens are kept in Windows Credential Manager, never in the database.", "faint",
+        restart_btn = button("Restart", "", "refresh")
+        restart_btn.clicked.connect(lambda: self.window().restart())
+        data.body.addWidget(SettingRow(f"OBSIDIAN {__version__}{'' if is_frozen() else ' (source)'}",
+                                       "Restart to apply an update or recover from a problem.", restart_btn))
+        data.body.addWidget(divider())
+        upd = QWidget()
+        ul = QHBoxLayout(upd)
+        ul.setContentsMargins(0, 0, 0, 0)
+        ul.setSpacing(8)
+        self.install_now = button("Install now", "primary", "upload")
+        self.install_now.clicked.connect(lambda: self.window().install_pending_update())
+        self.install_now.hide()
+        pick = button("Install update…", "", "folder")
+        pick.clicked.connect(self._pick_update)
+        pick.setEnabled(is_frozen())
+        ul.addWidget(self.install_now)
+        ul.addWidget(pick)
+        self.update_row = SettingRow("Updates", "You're on the latest build.", upd)
+        self.update_status = self.update_row.description_label
+        data.body.addWidget(self.update_row)
+        hub.update_available.connect(self._on_update)
+        data.body.addWidget(divider())
+        data.body.addWidget(label("Tokens are kept in Windows Credential Manager, never in the database.", "faint",
                                   wrap=True))
         left.addWidget(data)
         left.addStretch(1)
@@ -144,6 +167,16 @@ class SettingsPage(Page):
             self.startup.blockSignals(True)
             self.startup.setChecked(self.ctx.startup.is_enabled())
             self.startup.blockSignals(False)
+
+    def _on_update(self, path: str) -> None:
+        self.install_now.setVisible(bool(path))
+        self.update_status.setText("A new version is ready to install." if path else "You're on the latest build.")
+        self.update_status.setStyleSheet(f"color: {theme.ACCENT_HI};" if path else "")
+
+    def _pick_update(self) -> None:
+        path, _ = QFileDialog.getOpenFileName(self, "Choose the new OBSIDIAN.exe", "", "OBSIDIAN (*.exe)")
+        if path:
+            self.window().install_update(Path(path))
 
     def _shortcut(self) -> None:
         try:

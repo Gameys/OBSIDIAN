@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import logging
+from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeySequence, QShortcut
@@ -14,6 +15,7 @@ from obsidian import APP_NAME, __version__
 from obsidian.config import resource_path
 from obsidian.context import AppContext
 from obsidian.core.timeutil import local_today
+from obsidian.integrations import updater
 from obsidian.integrations.windows import apply_dark_title_bar
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import icons, theme
@@ -126,6 +128,14 @@ class MainWindow(QMainWindow):
         self._on_focus_tick(hub.focus.snapshot())
         self._on_sync_status(hub.sync.state, hub.sync.text)
 
+        # update detection
+        self._pending_update: Path | None = None
+        self._update_announced = False
+        self.update_timer = QTimer(self)
+        self.update_timer.timeout.connect(self.check_for_update)
+        self.update_timer.start(60_000)
+        QTimer.singleShot(1500, self.check_for_update)
+
         self._geometry_timer = QTimer(self)
         self._geometry_timer.setSingleShot(True)
         self._geometry_timer.timeout.connect(self._save_geometry)
@@ -176,6 +186,16 @@ class MainWindow(QMainWindow):
             lay.addWidget(b)
 
         lay.addSpacing(12)
+        self.update_chip = QPushButton("  Update ready · Restart")
+        self.update_chip.setObjectName("navButton")
+        self.update_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.update_chip.setIcon(icons.icon("upload", theme.ACCENT_HI, theme.ACCENT_HI, 18))
+        self.update_chip.setIconSize(QSize(18, 18))
+        self.update_chip.setStyleSheet(f"color: {theme.ACCENT_HI};")
+        self.update_chip.setToolTip("A newer OBSIDIAN build is ready. Click to install it and restart.")
+        self.update_chip.clicked.connect(self.install_pending_update)
+        self.update_chip.hide()
+        lay.addWidget(self.update_chip)
         self.focus_chip = QPushButton("")
         self.focus_chip.setObjectName("navButton")
         self.focus_chip.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -222,6 +242,13 @@ class MainWindow(QMainWindow):
         self.tray_top.toggled.connect(lambda v: self.ctx.settings.set("always_on_top", v))
         menu.addAction(self.tray_top)
         menu.addSeparator()
+        self.tray_update = QAction("Install update and restart", menu)
+        self.tray_update.triggered.connect(self.install_pending_update)
+        self.tray_update.setVisible(False)
+        menu.addAction(self.tray_update)
+        restart_act = QAction("Restart OBSIDIAN", menu)
+        restart_act.triggered.connect(self.restart)
+        menu.addAction(restart_act)
         quit_act = QAction("Quit OBSIDIAN", menu)
         quit_act.triggered.connect(self.quit)
         menu.addAction(quit_act)
@@ -308,6 +335,50 @@ class MainWindow(QMainWindow):
         if self.tray:
             self.tray.hide()
         QApplication.quit()
+
+    # ---- restart & updates ------------------------------------------------------------
+    def restart(self) -> None:
+        try:
+            updater.spawn_restart()
+        except OSError as exc:
+            self.toast.show_message(f"Could not restart ({exc})", "error")
+            return
+        self.quit()
+
+    def check_for_update(self) -> Path | None:
+        pending = updater.pending_update(updater.current_exe())
+        self._pending_update = pending
+        self.update_chip.setVisible(pending is not None)
+        if self.tray:
+            self.tray_update.setVisible(pending is not None)
+        if pending and not self._update_announced:
+            self._update_announced = True
+            self.toast.show_message("A new version of OBSIDIAN is ready — click “Update ready” to install", "info", 6000)
+            if self.tray and not self.isVisible():
+                self.tray.showMessage(APP_NAME, "A new version is ready. Right-click the tray icon → "
+                                      "Install update and restart.", app_icon(), 6000)
+        self.hub.update_available.emit(str(pending) if pending else "")
+        return pending
+
+    def install_pending_update(self) -> None:
+        pending = self.check_for_update()
+        if pending is None:
+            self.toast.show_message("No update found", "info")
+            return
+        self.install_update(pending)
+
+    def install_update(self, new_exe: Path) -> None:
+        exe = updater.current_exe()
+        if exe is None:
+            self.toast.show_message("Updates can only be installed in the packaged OBSIDIAN.exe", "error")
+            return
+        try:
+            updater.install(exe, new_exe)
+        except updater.UpdateError as exc:
+            self.toast.show_message(str(exc), "error", 6000)
+            return
+        self.toast.show_message("Update installed — restarting…", "success")
+        QTimer.singleShot(600, self.restart)
 
     def _restore_geometry(self) -> None:
         geo = self.ctx.settings.get("window_geometry")

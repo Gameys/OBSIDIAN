@@ -17,6 +17,7 @@ class Hub(QObject):
     calendar_changed = Signal()
     settings_changed = Signal(str, object)
     day_changed = Signal()
+    update_available = Signal(str)  # path of a pending build, or "" when none
 
     def __init__(self, ctx: AppContext, parent: QObject | None = None) -> None:
         super().__init__(parent)

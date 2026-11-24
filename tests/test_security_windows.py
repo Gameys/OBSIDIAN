@@ -48,6 +48,28 @@ def test_no_secrets_in_source_tree():
 
 
 @pytest.mark.skipif(sys.platform != "win32", reason="Windows registry")
+def test_refresh_path_never_hijacks_a_valid_entry(tmp_path):
+    from obsidian.integrations.windows import StartupManager, registered_target
+    assert registered_target('"C:\\A B\\OBSIDIAN.exe" --minimized') == "C:\\A B\\OBSIDIAN.exe"
+    assert registered_target("C:\\x.exe --minimized") == "C:\\x.exe"
+    mgr = StartupManager("OBSIDIAN-pytest-refresh")
+    real = tmp_path / "OBSIDIAN.exe"
+    real.write_bytes(b"MZ")
+    try:
+        mgr.enable(f'"{real}" --minimized')
+        mgr.refresh_path()  # another copy (this test process) is running: entry must stay
+        assert mgr.registered_command() == f'"{real}" --minimized'
+        real.unlink()  # the registered exe was moved away: entry follows the running copy
+        mgr.refresh_path()
+        assert str(real) not in mgr.registered_command()
+        mgr.disable()
+        mgr.refresh_path()  # disabled stays disabled
+        assert not mgr.is_enabled()
+    finally:
+        mgr.disable()
+
+
+@pytest.mark.skipif(sys.platform != "win32", reason="Windows registry")
 def test_startup_registry_roundtrip():
     from obsidian.integrations.windows import StartupManager
     mgr = StartupManager("OBSIDIAN-pytest")

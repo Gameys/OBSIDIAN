@@ -70,9 +70,25 @@ class StartupManager:
         self.enable() if enabled else self.disable()
 
     def refresh_path(self) -> None:
-        """If enabled but the exe moved, point the entry at the current location."""
-        if self.is_enabled() and self.registered_command() != launch_command(True):
+        """If the registered exe was moved or deleted, point the entry at this copy.
+
+        A second copy running from another folder never takes over a valid entry.
+        """
+        command = self.registered_command()
+        if not command or command == launch_command(True):
+            return
+        target = registered_target(command)
+        if target is None or not Path(target).exists():
             self.enable()
+
+
+def registered_target(command: str) -> str | None:
+    """The executable path from a Run-key command line."""
+    command = command.strip()
+    if command.startswith('"'):
+        end = command.find('"', 1)
+        return command[1:end] if end > 1 else None
+    return command.split(" ", 1)[0] or None
 
 
 def desktop_dir() -> Path:
