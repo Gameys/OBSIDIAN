@@ -108,7 +108,7 @@ def test_successful_signin_stores_token(monkeypatch):
     assert g.is_connected()
 
 
-def test_deleted_panel_no_longer_receives_sync_updates(qapp_fixture, ctx):
+def test_deleted_panel_no_longer_receives_sync_updates(qapp, ctx):
     import sys
 
     from PySide6.QtCore import QCoreApplication, QEvent
@@ -125,13 +125,7 @@ def test_deleted_panel_no_longer_receives_sync_updates(qapp_fixture, ctx):
         panel.deleteLater()
         QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
         sync.status_changed.emit("ok", "Synced")  # previously raised "C++ object already deleted"
-        qapp_fixture.processEvents()
+        qapp.processEvents()
     finally:
         sys.excepthook = old_hook
     assert errors == []
-
-
-@pytest.fixture
-def qapp_fixture():
-    from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])

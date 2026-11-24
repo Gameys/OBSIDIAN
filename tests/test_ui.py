@@ -9,14 +9,6 @@ from PySide6.QtCore import Qt  # noqa: E402
 from PySide6.QtWidgets import QApplication  # noqa: E402
 
 
-@pytest.fixture(scope="session")
-def qapp():
-    app = QApplication.instance() or QApplication([])
-    from obsidian.ui import theme
-    theme.apply(app)
-    return app
-
-
 @pytest.fixture
 def window(qapp, ctx, monkeypatch):
     import obsidian.ui.onboarding as onboarding

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QCheckBox, QGridLayout, QHBoxLayout, QLabel, QLine
 from obsidian.core.timeutil import local_today
 from obsidian.core.validation import ValidationError
 from obsidian.ui import icons, theme
+from obsidian.ui.activity import ActivityCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import GoalRow, relative_day
 from obsidian.ui.widgets import (
@@ -86,6 +87,10 @@ class GoalsPage(Page):
         tw.setLayout(tiles)
         tiles.setContentsMargins(0, 0, 0, 0)
         grid.addWidget(tw, 1, 1)
+
+        # Year heatmap
+        self.activity = ActivityCard(ctx, hub, "goals", False, "Objectives · last 12 months")
+        lay.addWidget(self.activity)
 
         # History chart
         self.chart_card = Card("Objective completion · last 30 days")

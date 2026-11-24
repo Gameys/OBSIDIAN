@@ -7,6 +7,7 @@ from PySide6.QtCore import Qt
 from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from obsidian.core.timeutil import format_hours, local_today
+from obsidian.ui.activity import ActivityCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import relative_day
 from obsidian.ui.widgets import BarChart, Card, PageHeader, SegmentBar, StatTile, clear_layout, label, scroll_page
@@ -41,6 +42,9 @@ class AnalyticsPage(Page):
         for i, t in enumerate((self.t_today, self.t_week, self.t_tasks, self.t_avg, self.t_rate, self.t_streak)):
             tiles.addWidget(t, i // 3, i % 3)
         lay.addLayout(tiles)
+
+        self.activity = ActivityCard(ctx, hub, "combined", True, "Activity · focus & objectives")
+        lay.addWidget(self.activity)
 
         self.focus_card = Card("Daily focus hours")
         self.focus_chart = BarChart(_hours, 200)

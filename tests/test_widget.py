@@ -5,7 +5,7 @@ pytest.importorskip("PySide6")
 
 from PySide6.QtCore import Qt  # noqa: E402
 
-from tests.test_ui import qapp, window  # noqa: E402,F401  (fixtures)
+from tests.test_ui import window  # noqa: E402,F401  (fixture)
 
 
 def _ready(window, ctx, qapp):

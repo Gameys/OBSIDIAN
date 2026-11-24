@@ -21,6 +21,45 @@ class DayStats:
 
 
 @dataclass
+class DayActivity:
+    day: date
+    focus_minutes: float
+    sessions: int
+    goals_total: int
+    goals_completed: int
+    primary_done: bool
+    focus_score: float     # 0..1, focus minutes against the daily target
+    goals_score: float     # 0..1, objectives completed / set
+    combined_score: float  # 0..1, blend of both
+
+    def score(self, metric: str) -> float:
+        return {"focus": self.focus_score, "goals": self.goals_score}.get(metric, self.combined_score)
+
+
+@dataclass
+class ActivitySummary:
+    days: list[DayActivity]
+    active_days: int
+    current_streak: int
+    longest_streak: int
+    focus_minutes: float
+    goals_completed: int
+
+
+def activity_level(score: float) -> int:
+    """Map a 0..1 score to a heatmap intensity level 0..4."""
+    if score <= 0:
+        return 0
+    if score < 0.25:
+        return 1
+    if score < 0.5:
+        return 2
+    if score < 0.85:
+        return 3
+    return 4
+
+
+@dataclass
 class FocusStats:
     total_sessions: int
     completed_sessions: int
@@ -64,6 +103,47 @@ class AnalyticsService:
             out.append(DayStats(d, round(minutes.get(d, 0.0), 1), sessions.get(d, 0), done.get(d, 0),
                                 g.total if g else 0, g.completed if g else 0))
         return out
+
+    def activity(self, weeks: int = 52, end: date | None = None, metric: str = "combined") -> ActivitySummary:
+        """Daily activity for a GitHub-style heatmap: whole weeks (Monday first) up to ``end``."""
+        end = end or local_today()
+        start = end - timedelta(days=end.weekday()) - timedelta(weeks=weeks)
+        span = (end - start).days + 1
+        target = float(self.settings.get("daily_focus_target_minutes")) or 1.0
+        stats = self.history(span, end)
+        goals = {g.day: g for g in self.goals.history(span, end)}
+        days: list[DayActivity] = []
+        for s in stats:
+            g = goals.get(s.day)
+            focus_score = min(1.0, s.focus_minutes / target)
+            goals_score = (s.goals_completed / s.goals_total) if s.goals_total else 0.0
+            if focus_score == 0 and s.goals_completed == 0:
+                combined = 0.0
+            else:
+                parts = [focus_score] + ([goals_score] if s.goals_total else [])
+                combined = sum(parts) / len(parts)
+            days.append(DayActivity(s.day, s.focus_minutes, s.sessions, s.goals_total, s.goals_completed,
+                                    bool(g and g.primary_done), focus_score, goals_score, combined))
+        active = [d.score(metric) > 0 for d in days]
+        longest = run = 0
+        for a in active:
+            run = run + 1 if a else 0
+            longest = max(longest, run)
+        current = 0
+        idx = len(active) - 1
+        if idx >= 0 and not active[idx]:
+            idx -= 1  # today not done yet doesn't break the streak
+        while idx >= 0 and active[idx]:
+            current += 1
+            idx -= 1
+        return ActivitySummary(
+            days=days,
+            active_days=sum(active),
+            current_streak=current,
+            longest_streak=longest,
+            focus_minutes=sum(d.focus_minutes for d in days),
+            goals_completed=sum(d.goals_completed for d in days),
+        )
 
     def focus_minutes_on(self, day: date) -> float:
         return sum(s.actual_seconds for s in self.focus.between(day, day, kind="focus")) / 60

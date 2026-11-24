@@ -63,6 +63,16 @@ class FakeStartup:
         pass
 
 
+@pytest.fixture(scope="session")
+def qapp():
+    """One themed QApplication for every Qt test (style must be set before any widget exists)."""
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from obsidian.ui import theme
+    theme.apply(app)
+    return app
+
+
 @pytest.fixture
 def ctx(tmp_path):
     from obsidian.context import build_context

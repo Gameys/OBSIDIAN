@@ -10,6 +10,7 @@ from obsidian.core.validation import ValidationError
 from obsidian.services.focus import FocusSnapshot, Phase
 from obsidian.storage.repositories import FocusRepository
 from obsidian.ui import icons, theme
+from obsidian.ui.activity import ActivityCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import (
     Card, Dot, PageHeader, ProgressRing, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
@@ -136,6 +137,8 @@ class FocusPage(Page):
             self.toggles[key] = sw
             self.cfg_card.body.addWidget(SettingRow(title, "", sw))
         grid.addWidget(self.cfg_card, 1, 1)
+        self.activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months")
+        lay.addWidget(self.activity)
         lay.addStretch(1)
 
         self.space = QShortcut(QKeySequence(Qt.Key.Key_Space), self)

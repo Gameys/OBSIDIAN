@@ -10,6 +10,7 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Goals** | Daily objectives with one primary objective, completion tracking, carry-over from yesterday, a 30-day history chart, a streak and a completion rate |
 | **Focus** | Pomodoro timer with custom durations; start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
 | **Analytics** | Daily and weekly focus hours, tasks completed, average session length, completion rate, streaks and a productivity history table |
+| **Activity heatmap** | A year-long, GitHub-style contribution graph of focus time and completed objectives. Switch between Combined, Focus and Goals on Analytics; Focus and Goals each have their own view. Hover a day for details, click it for a breakdown, and see active days and streaks |
 | **Desktop widget** | Compact, draggable card on the desktop with the clock, next event, primary objective, focus timer and progress |
 | **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
 

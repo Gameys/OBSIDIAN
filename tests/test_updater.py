@@ -90,7 +90,7 @@ def test_wait_for_pid():
     assert time.monotonic() - t0 < 1
 
 
-def test_settings_shows_pending_update(qapp_upd, ctx):
+def test_settings_shows_pending_update(qapp, ctx):
     from obsidian.ui.hub import Hub
     from obsidian.ui.pages.settings import SettingsPage
     hub = Hub(ctx)
@@ -99,9 +99,3 @@ def test_settings_shows_pending_update(qapp_upd, ctx):
     assert not page.install_now.isHidden() and "ready" in page.update_status.text()
     hub.update_available.emit("")
     assert page.install_now.isHidden()
-
-
-@pytest.fixture
-def qapp_upd():
-    from PySide6.QtWidgets import QApplication
-    return QApplication.instance() or QApplication([])
