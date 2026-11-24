@@ -13,6 +13,7 @@ from obsidian.context import AppContext
 from obsidian.core.validation import ValidationError
 from obsidian.integrations.windows import create_desktop_shortcut
 from obsidian.ui import icons, theme
+from obsidian.ui import branding
 from obsidian.ui.accounts import GooglePanel, ICloudPanel
 from obsidian.ui.hub import Hub
 from obsidian.ui.widgets import Dot, SettingRow, ToggleSwitch, button, clear_layout, divider, label
@@ -65,10 +66,10 @@ class OnboardingView(QWidget):
         lay.setSpacing(14)
         lay.addStretch(1)
         logo = QLabel()
-        logo.setPixmap(icons.pixmap("logo", 58, theme.SILVER, 1.2))
+        logo.setPixmap(branding.logo_pixmap(58, stroke=1.2))
         logo.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(logo)
-        mark = QLabel("OBSIDIAN")
+        mark = QLabel(branding.NAME.upper())
         mark.setFont(theme.font(15, QFont.Weight.DemiBold, 7))
         mark.setAlignment(Qt.AlignmentFlag.AlignCenter)
         lay.addWidget(mark)
@@ -117,7 +118,7 @@ class OnboardingView(QWidget):
         lay.setSpacing(12)
         lay.addWidget(label("Connect your calendar", "pageTitle"))
         lay.addWidget(label("Notion Calendar shows events from your Google account. Connect that same account and "
-                            "OBSIDIAN will show your schedule even when Notion Calendar is closed.",
+                            f"{branding.NAME} will show your schedule even when Notion Calendar is closed.",
                             "pageSubtitle", wrap=True))
         lay.addSpacing(6)
         self.g_panel = GooglePanel(self.ctx, self.hub.sync)

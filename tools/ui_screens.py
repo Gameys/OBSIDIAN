@@ -93,7 +93,15 @@ def main(out_dir: str) -> None:
     app = QApplication.instance() or QApplication([])
     from obsidian.context import build_context
     from obsidian.integrations.secure_store import SecureStore
-    from obsidian.ui import theme
+    from obsidian.ui import branding, theme
+    # Optional personalisation for screenshots: OBS_PRESET, OBS_ACCENT, OBS_NAME, OBS_LOGO
+    overrides = {"ACCENT": os.environ["OBS_ACCENT"]} if os.environ.get("OBS_ACCENT") else {}
+    theme.configure(os.environ.get("OBS_PRESET"), overrides)
+    if os.environ.get("OBS_NAME"):
+        branding.NAME = os.environ["OBS_NAME"]
+    if os.environ.get("OBS_LOGO"):
+        branding.save_logo(branding.load_logo_image(os.environ["OBS_LOGO"]))
+        branding.CUSTOM_LOGO = True
     from obsidian.ui.hub import Hub
     from obsidian.ui.main_window import MainWindow
 

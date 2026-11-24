@@ -28,6 +28,10 @@ DEFAULTS: dict[str, Any] = {
     "widget_enabled": False,        # compact desktop widget visible
     "widget_on_top": False,         # True: float above windows; False: sit on the desktop layer
     "widget_position": None,        # [x, y] of the widget's top-left corner
+    "theme_preset": "obsidian",     # colour preset (see ui/theme.py PRESETS)
+    "theme_overrides": {},          # {"ACCENT"|"BG"|"PANEL"|"TEXT": "#RRGGBB"}
+    "app_name": "OBSIDIAN",         # display name shown everywhere in the UI
+    "custom_logo": False,           # use branding/logo.png instead of the built-in mark
 }
 
 _INT_RULES = {

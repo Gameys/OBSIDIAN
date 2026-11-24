@@ -14,6 +14,7 @@ from obsidian.context import AppContext
 from obsidian.core.timeutil import format_duration, now_utc
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import icons, theme
+from obsidian.ui import branding
 from obsidian.ui.hub import Hub
 from obsidian.ui.rows import relative_day
 from obsidian.ui.widgets import RoundCheck, label
@@ -35,7 +36,7 @@ class DesktopWidget(QWidget):
         self.hub = hub
         self.open_app = open_app
         self.setObjectName("desktopWidget")
-        self.setWindowTitle("OBSIDIAN widget")
+        self.setWindowTitle(f"{branding.NAME} widget")
         self.setAttribute(Qt.WidgetAttribute.WA_TranslucentBackground, True)
         self.setAttribute(Qt.WidgetAttribute.WA_ShowWithoutActivating, True)
         self._apply_flags(bool(ctx.settings.get("widget_on_top")))
@@ -49,9 +50,9 @@ class DesktopWidget(QWidget):
         head = QHBoxLayout()
         head.setSpacing(6)
         logo = QLabel()
-        logo.setPixmap(icons.pixmap("logo", 14, theme.SILVER, 1.6))
+        logo.setPixmap(branding.logo_pixmap(14, stroke=1.6))
         head.addWidget(logo)
-        brand = QLabel("OBSIDIAN")
+        brand = QLabel(branding.NAME.upper())
         brand.setFont(theme.font(10, QFont.Weight.DemiBold, 2.5))
         brand.setStyleSheet(f"color: {theme.TEXT_2};")
         head.addWidget(brand)
@@ -220,7 +221,7 @@ class DesktopWidget(QWidget):
 
     def _show_menu(self, pos: QPoint) -> None:
         menu = QMenu(self)
-        open_act = QAction("Open OBSIDIAN", menu)
+        open_act = QAction(f"Open {branding.NAME}", menu)
         open_act.triggered.connect(self.open_app)
         menu.addAction(open_act)
         menu.addSeparator()

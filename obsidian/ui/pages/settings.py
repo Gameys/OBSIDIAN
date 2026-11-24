@@ -12,7 +12,9 @@ from obsidian.config import data_dir, is_frozen
 from obsidian.core.validation import ValidationError
 from obsidian.integrations.windows import create_desktop_shortcut, shortcut_path
 from obsidian.ui import theme
+from obsidian.ui import branding
 from obsidian.ui.accounts import GooglePanel, ICloudPanel
+from obsidian.ui.personalise import PersonaliseCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import Card, PageHeader, SettingRow, ToggleSwitch, button, divider, label, scroll_page
 
@@ -41,14 +43,14 @@ class SettingsPage(Page):
         win = Card("Windows")
         self.startup = ToggleSwitch(ctx.startup.is_enabled())
         self.startup.toggled.connect(self._startup)
-        win.body.addWidget(SettingRow("Launch at Windows startup", "Start OBSIDIAN automatically when you sign in.",
+        win.body.addWidget(SettingRow("Launch at Windows startup", f"Start {branding.NAME} automatically when you sign in.",
                                       self.startup))
         self.toggles: dict[str, ToggleSwitch] = {}
         for key, title, desc in (
             ("start_minimized", "Start in the tray at login", "When launched at sign-in, stay quietly in the tray."),
-            ("close_to_tray", "Keep running when closed", "Closing the window hides OBSIDIAN to the system tray."),
+            ("close_to_tray", "Keep running when closed", f"Closing the window hides {branding.NAME} to the system tray."),
             ("minimize_to_tray", "Minimise to tray", "Minimising hides the taskbar button; reopen from the tray."),
-            ("always_on_top", "Always on top", "Keep the OBSIDIAN window above other windows."),
+            ("always_on_top", "Always on top", f"Keep the {branding.NAME} window above other windows."),
             ("notifications", "Notifications", "Show break and focus notifications from the tray."),
         ):
             sw = ToggleSwitch(bool(ctx.settings.get(key)))
@@ -63,7 +65,7 @@ class SettingsPage(Page):
         for key, title, desc in (
             ("widget_enabled", "Show desktop widget",
              "A compact card with the clock, next event, objective, focus timer and progress. "
-             "Drag to move; double-click to open OBSIDIAN."),
+             f"Drag to move; double-click to open {branding.NAME}."),
             ("widget_on_top", "Keep widget above other windows",
              "Off: the widget sits on the desktop behind your windows."),
         ):
@@ -107,7 +109,7 @@ class SettingsPage(Page):
         data = Card("Application")
         shortcut_btn = button("Create desktop shortcut", "", "link")
         shortcut_btn.clicked.connect(self._shortcut)
-        data.body.addWidget(SettingRow("Desktop shortcut", "Add an OBSIDIAN shortcut to your desktop.", shortcut_btn))
+        data.body.addWidget(SettingRow("Desktop shortcut", f"Add a {branding.NAME} shortcut to your desktop.", shortcut_btn))
         data.body.addWidget(divider())
         folder_btn = button("Open data folder", "", "folder")
         folder_btn.clicked.connect(lambda: os.startfile(str(data_dir())))  # noqa: S606
@@ -115,7 +117,7 @@ class SettingsPage(Page):
         data.body.addWidget(divider())
         restart_btn = button("Restart", "", "refresh")
         restart_btn.clicked.connect(lambda: self.window().restart())
-        data.body.addWidget(SettingRow(f"OBSIDIAN {__version__}{'' if is_frozen() else ' (source)'}",
+        data.body.addWidget(SettingRow(f"{branding.NAME} {__version__}{'' if is_frozen() else ' (source)'}",
                                        "Restart to apply an update or recover from a problem.", restart_btn))
         data.body.addWidget(divider())
         upd = QWidget()
@@ -141,6 +143,10 @@ class SettingsPage(Page):
         left.addStretch(1)
 
         # Accounts -------------------------------------------------------------
+        # Personalise: colours, name, logo
+        self.personalise = PersonaliseCard(ctx, hub.toast, lambda: self.window().restart())
+        right.addWidget(self.personalise)
+
         accounts = Card("Calendar accounts")
         self.google = GooglePanel(ctx, hub.sync)
         self.icloud = ICloudPanel(ctx, hub.sync)
@@ -161,6 +167,7 @@ class SettingsPage(Page):
             row.set_stacked(compact)
         self.google.set_compact(compact)
         self.icloud.set_compact(compact)
+        self.personalise.set_columns(2 if compact else 4)
 
     def _set(self, key: str, value) -> None:
         try:
@@ -171,7 +178,7 @@ class SettingsPage(Page):
     def _startup(self, on: bool) -> None:
         try:
             self.ctx.startup.set_enabled(on)
-            self.hub.toast("OBSIDIAN will start with Windows" if on else "Startup with Windows disabled", "success")
+            self.hub.toast(f"{branding.NAME} will start with Windows" if on else "Startup with Windows disabled", "success")
         except OSError as exc:
             self.hub.toast(f"Could not change startup setting: {exc}", "error")
             self.startup.blockSignals(True)

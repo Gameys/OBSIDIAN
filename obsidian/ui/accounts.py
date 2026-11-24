@@ -11,6 +11,7 @@ from obsidian.context import AppContext
 from obsidian.integrations.base import CalendarError
 from obsidian.integrations.windows import open_url
 from obsidian.ui import icons, theme
+from obsidian.ui import branding
 from obsidian.ui.controllers import SyncController, run_async
 from obsidian.ui.widgets import button, label
 
@@ -74,7 +75,7 @@ class GooglePanel(_Panel):
     def __init__(self, ctx: AppContext, sync: SyncController | None, parent: QWidget | None = None) -> None:
         super().__init__("Google Calendar", "calendar",
                          "The calendars Notion Calendar shows come from your Google account. "
-                         "OBSIDIAN reads them directly, read-only.", parent)
+                         f"{branding.NAME} reads them directly, read-only.", parent)
         self.ctx = ctx
         self.sync = sync
         self.busy = False

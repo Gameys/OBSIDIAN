@@ -46,7 +46,7 @@ def button(text: str, kind: str = "", icon_name: str | None = None, icon_color: 
     if kind:
         btn.setObjectName(kind)
     if icon_name:
-        color = icon_color or ("#0B0D11" if kind == "primary" else theme.TEXT_2)
+        color = icon_color or (theme.PRIMARY_FG if kind == "primary" else theme.TEXT_2)
         btn.setIcon(icons.icon(icon_name, color, color, 16))
         btn.setIconSize(QSize(15, 15))
     btn.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -244,7 +244,7 @@ class ProgressRing(QWidget):
             grad = QConicalGradient(rect.center(), 90)
             grad.setColorAt(0.0, QColor(theme.ACCENT_HI))
             grad.setColorAt(0.5, QColor(theme.ACCENT))
-            grad.setColorAt(1.0, QColor("#5E7495"))
+            grad.setColorAt(1.0, QColor(theme.ACCENT_DEEP))
             pen = QPen(grad, t, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap)
             p.setPen(pen)
             p.drawArc(rect, 90 * 16, int(-self._display * 360 * 16))
@@ -333,10 +333,10 @@ class BarChart(QWidget):
                 grad.setColorAt(1, theme.qcolor(theme.PANEL_3))
             elif hot:
                 grad.setColorAt(0, QColor(theme.ACCENT_HI))
-                grad.setColorAt(1, QColor("#5E7495"))
+                grad.setColorAt(1, QColor(theme.ACCENT_DEEP))
             else:
-                grad.setColorAt(0, QColor("#4C5E7C"))
-                grad.setColorAt(1, QColor("#2A3446"))
+                grad.setColorAt(0, QColor(theme.mix(theme.PANEL_3, theme.ACCENT, 0.5)))
+                grad.setColorAt(1, QColor(theme.mix(theme.PANEL_3, theme.ACCENT, 0.25)))
             path = QPainterPath()
             radius = min(5.0, bar / 2, bh / 2)
             path.addRoundedRect(rect, radius, radius)
@@ -410,7 +410,7 @@ class ToggleSwitch(QAbstractButton):
         d = self.height() - 6
         x = 3 + (self.width() - d - 6) * self._pos
         p.setPen(Qt.PenStyle.NoPen)
-        p.setBrush(QColor("#F2F3F5" if self._pos > 0.5 else "#A4AAB6"))
+        p.setBrush(QColor("#F7F8FA" if self._pos > 0.5 else theme.TEXT_2))
         p.drawEllipse(QRectF(x, 3, d, d))
         p.end()
 
@@ -533,7 +533,7 @@ class RoundCheck(QAbstractButton):
             p.setPen(Qt.PenStyle.NoPen)
             p.setBrush(QColor(theme.ACCENT))
             p.drawEllipse(r)
-            pen = QPen(QColor("#0B0D11"), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
+            pen = QPen(QColor(theme.BG), 1.8, Qt.PenStyle.SolidLine, Qt.PenCapStyle.RoundCap,
                        Qt.PenJoinStyle.RoundJoin)
             p.setPen(pen)
             s = self.width()

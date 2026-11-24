@@ -259,10 +259,10 @@ class FocusPage(Page):
             self._render_length()
         if snap.running:
             self.start_btn.setText("Pause")
-            self.start_btn.setIcon(icons.icon("pause", "#0B0D11", "#0B0D11", 16))
+            self.start_btn.setIcon(icons.icon("pause", theme.PRIMARY_FG, theme.PRIMARY_FG, 16))
         else:
             self.start_btn.setText("Resume" if snap.started else "Start")
-            self.start_btn.setIcon(icons.icon("play", "#0B0D11", "#0B0D11", 16))
+            self.start_btn.setIcon(icons.icon("play", theme.PRIMARY_FG, theme.PRIMARY_FG, 16))
         self.reset_btn.setEnabled(snap.started)
         # cycle dots
         if self.cycle_row.count() != snap.cycle_length or getattr(self, "_cycle_pos", None) != snap.cycle_position:

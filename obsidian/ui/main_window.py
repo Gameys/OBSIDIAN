@@ -11,14 +11,14 @@ from PySide6.QtWidgets import (
     QSystemTrayIcon, QVBoxLayout, QWidget,
 )
 
-from obsidian import APP_NAME, __version__
+from obsidian import __version__
 from obsidian.config import resource_path
 from obsidian.context import AppContext
 from obsidian.core.timeutil import local_today
 from obsidian.integrations import updater
-from obsidian.integrations.windows import apply_dark_title_bar
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import icons, theme
+from obsidian.ui import branding
 from obsidian.ui.hub import Hub
 from obsidian.ui.onboarding import OnboardingView
 from obsidian.ui.pages.analytics import AnalyticsPage
@@ -46,10 +46,7 @@ NAV = [
 
 
 def app_icon() -> QIcon:
-    ico = resource_path("assets", "obsidian.ico")
-    if ico.exists():
-        return QIcon(str(ico))
-    return QIcon(icons.pixmap("logo", 64, theme.SILVER))
+    return branding.app_icon()
 
 
 class MainWindow(QMainWindow):
@@ -58,7 +55,7 @@ class MainWindow(QMainWindow):
         self.ctx = ctx
         self.hub = hub
         self._quitting = False
-        self.setWindowTitle(APP_NAME)
+        self.setWindowTitle(branding.NAME)
         self.setWindowIcon(app_icon())
         self.setMinimumSize(400, 480)
         self.resize(1360, 860)
@@ -160,15 +157,15 @@ class MainWindow(QMainWindow):
         brand.setContentsMargins(8, 0, 0, 0)
         self.brand = brand
         logo = QLabel()
-        logo.setPixmap(icons.pixmap("logo", 26, theme.SILVER, 1.4))
-        logo.setToolTip(APP_NAME)
+        logo.setPixmap(branding.logo_pixmap(26))
+        logo.setToolTip(branding.NAME)
         brand.addWidget(logo)
         brand.addSpacing(8)
         self.brand_words = QWidget()
         words = QVBoxLayout(self.brand_words)
         words.setContentsMargins(0, 0, 0, 0)
         words.setSpacing(0)
-        words.addWidget(label(APP_NAME, "wordmark"))
+        words.addWidget(label(branding.NAME.upper(), "wordmark"))
         words.addWidget(label("Personal command center", "wordmarkSub"))
         brand.addWidget(self.brand_words)
         brand.addStretch(1)
@@ -200,7 +197,7 @@ class MainWindow(QMainWindow):
         self.update_chip.setIcon(icons.icon("upload", theme.ACCENT_HI, theme.ACCENT_HI, 18))
         self.update_chip.setIconSize(QSize(18, 18))
         self.update_chip.setStyleSheet(f"color: {theme.ACCENT_HI};")
-        self.update_chip.setToolTip("A newer OBSIDIAN build is ready. Click to install it and restart.")
+        self.update_chip.setToolTip(f"A newer {branding.NAME} build is ready. Click to install it and restart.")
         self.update_chip.clicked.connect(self.install_pending_update)
         self.update_chip.hide()
         lay.addWidget(self.update_chip)
@@ -257,9 +254,9 @@ class MainWindow(QMainWindow):
 
     def _build_tray(self) -> None:
         self.tray = QSystemTrayIcon(app_icon(), self)
-        self.tray.setToolTip(APP_NAME)
+        self.tray.setToolTip(branding.NAME)
         menu = QMenu()
-        open_act = QAction("Open OBSIDIAN", menu)
+        open_act = QAction(f"Open {branding.NAME}", menu)
         open_act.triggered.connect(self.show_and_raise)
         f = open_act.font()
         f.setWeight(QFont.Weight.DemiBold)
@@ -291,10 +288,10 @@ class MainWindow(QMainWindow):
         self.tray_update.triggered.connect(self.install_pending_update)
         self.tray_update.setVisible(False)
         menu.addAction(self.tray_update)
-        restart_act = QAction("Restart OBSIDIAN", menu)
+        restart_act = QAction(f"Restart {branding.NAME}", menu)
         restart_act.triggered.connect(self.restart)
         menu.addAction(restart_act)
-        quit_act = QAction("Quit OBSIDIAN", menu)
+        quit_act = QAction(f"Quit {branding.NAME}", menu)
         quit_act.triggered.connect(self.quit)
         menu.addAction(quit_act)
         self.tray_menu = menu
@@ -326,7 +323,7 @@ class MainWindow(QMainWindow):
         self.page_widgets["dashboard"].mark_dirty()
         self.page_widgets["settings"].mark_dirty()
         self.hub.sync.sync_now()
-        self.toast.show_message("Welcome to OBSIDIAN", "success")
+        self.toast.show_message(f"Welcome to {branding.NAME}", "success")
 
     # ---- window behaviour --------------------------------------------------------------
     def show_and_raise(self) -> None:
@@ -339,7 +336,7 @@ class MainWindow(QMainWindow):
 
     def showEvent(self, event) -> None:
         super().showEvent(event)
-        apply_dark_title_bar(int(self.winId()))
+        theme.title_bar(int(self.winId()))
 
     def _tray_activated(self, reason) -> None:
         if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
@@ -361,7 +358,7 @@ class MainWindow(QMainWindow):
             self.hide()
             if not self.ctx.settings.get("tray_hint_shown"):
                 self.ctx.settings.set("tray_hint_shown", True)
-                self.tray.showMessage(APP_NAME, "OBSIDIAN is still running in the tray. Right-click the icon to quit.",
+                self.tray.showMessage(branding.NAME, f"{branding.NAME} is still running in the tray. Right-click the icon to quit.",
                                       app_icon(), 4000)
             return
         event.accept()
@@ -397,15 +394,15 @@ class MainWindow(QMainWindow):
             self._rejected_reason = rejected  # tell the user once per rejected file
             self.toast.show_message(f"Update blocked: {rejected}", "error", 8000)
             if self.tray and not self.isVisible():
-                self.tray.showMessage(APP_NAME, f"An update was blocked: {rejected}", app_icon(), 8000)
+                self.tray.showMessage(branding.NAME, f"An update was blocked: {rejected}", app_icon(), 8000)
         self.update_chip.setVisible(pending is not None)
         if self.tray:
             self.tray_update.setVisible(pending is not None)
         if pending and not self._update_announced:
             self._update_announced = True
-            self.toast.show_message("A new version of OBSIDIAN is ready — click “Update ready” to install", "info", 6000)
+            self.toast.show_message(f"A new version of {branding.NAME} is ready — click “Update ready” to install", "info", 6000)
             if self.tray and not self.isVisible():
-                self.tray.showMessage(APP_NAME, "A new version is ready. Right-click the tray icon → "
+                self.tray.showMessage(branding.NAME, "A new version is ready. Right-click the tray icon → "
                                       "Install update and restart.", app_icon(), 6000)
         self.hub.update_available.emit(str(pending) if pending else "")
         return pending
@@ -420,7 +417,7 @@ class MainWindow(QMainWindow):
     def install_update(self, new_exe: Path) -> None:
         exe = updater.current_exe()
         if exe is None:
-            self.toast.show_message("Updates can only be installed in the packaged OBSIDIAN.exe", "error")
+            self.toast.show_message("Updates can only be installed in the packaged app (OBSIDIAN.exe)", "error")
             return
         try:
             version = updater.install(exe, new_exe)
@@ -495,7 +492,7 @@ class MainWindow(QMainWindow):
         if self.tray:
             self.tray_focus.setText("Pause focus" if snap.running else ("Resume focus" if snap.started else
                                                                        f"Start {snap.phase.label.lower()}"))
-            tip = APP_NAME
+            tip = branding.NAME
             if active:
                 tip += f" — {snap.phase.label} {mmss(snap.remaining)}"
             self.tray.setToolTip(tip)

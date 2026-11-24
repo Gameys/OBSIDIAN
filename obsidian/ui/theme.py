@@ -1,7 +1,14 @@
-"""OBSIDIAN BLACK design tokens, font loading and the application stylesheet."""
+"""Design tokens (customisable palette), font loading and the application stylesheet.
+
+Every colour the UI uses comes from ``configure(preset, overrides)``: a named preset plus optional
+user overrides for the four main colours. Secondary shades (hover, borders, chart levels, primary
+buttons, title bar) are derived, so one accent change recolours everything consistently.
+"""
 from __future__ import annotations
 
 import logging
+import re
+from pathlib import Path
 
 from PySide6.QtGui import QColor, QFont, QFontDatabase
 from PySide6.QtWidgets import QApplication
@@ -10,26 +17,131 @@ from obsidian.config import resource_path
 
 log = logging.getLogger(__name__)
 
-BG = "#090A0C"
-PANEL = "#111318"
-PANEL_2 = "#171A21"
-PANEL_3 = "#1D212A"
-BORDER = "#242832"
-BORDER_HI = "#323846"
-TEXT = "#F2F3F5"
-TEXT_2 = "#858B98"
-TEXT_3 = "#5C6270"
-ACCENT = "#8FA6C8"       # subtle steel blue
-ACCENT_HI = "#B3C4DE"
-ACCENT_DIM = "#3A4A63"
-SILVER = "#C9CED8"
-SUCCESS = "#7FB59A"
-WARNING = "#D2B072"
-DANGER = "#D27A7A"
+# name, BG, PANEL, PANEL_2, BORDER, TEXT, TEXT_2, ACCENT
+PRESETS: dict[str, dict[str, str]] = {
+    "obsidian": dict(name="Obsidian", BG="#090A0C", PANEL="#111318", PANEL_2="#171A21", BORDER="#242832",
+                     TEXT="#F2F3F5", TEXT_2="#858B98", ACCENT="#8FA6C8"),
+    "midnight": dict(name="Midnight", BG="#070B14", PANEL="#0E1524", PANEL_2="#142036", BORDER="#22304A",
+                     TEXT="#EEF2FA", TEXT_2="#8592AD", ACCENT="#6FA8FF"),
+    "graphite": dict(name="Graphite", BG="#111111", PANEL="#1A1A1A", PANEL_2="#222222", BORDER="#2F2F2F",
+                     TEXT="#EDEDED", TEXT_2="#8F8F8F", ACCENT="#C9C9C9"),
+    "forest": dict(name="Forest", BG="#08100D", PANEL="#0F1A15", PANEL_2="#15231C", BORDER="#22362B",
+                   TEXT="#EEF5F0", TEXT_2="#84998C", ACCENT="#7FC8A0"),
+    "ember": dict(name="Ember", BG="#0F0A08", PANEL="#19110E", PANEL_2="#221713", BORDER="#36251F",
+                  TEXT="#F7EFEA", TEXT_2="#A08C82", ACCENT="#F0A070"),
+    "rose": dict(name="Rose", BG="#0F0A0E", PANEL="#1A1118", PANEL_2="#231721", BORDER="#382535",
+                 TEXT="#F7EEF4", TEXT_2="#A08A99", ACCENT="#E39AC2"),
+    "paper": dict(name="Paper (light)", BG="#F3F3F0", PANEL="#FFFFFF", PANEL_2="#F1F1ED", BORDER="#DCDCD6",
+                  TEXT="#17181B", TEXT_2="#686C75", ACCENT="#3D6FD8"),
+}
+DEFAULT_PRESET = "obsidian"
+EDITABLE = ("ACCENT", "BG", "PANEL", "TEXT")  # colours the user can pick directly
+_HEX = re.compile(r"^#[0-9A-Fa-f]{6}$")
 
-PRIORITY_COLORS = {0: TEXT_3, 1: ACCENT, 2: WARNING, 3: DANGER}
+
+def valid_hex(value: object) -> bool:
+    return isinstance(value, str) and bool(_HEX.match(value))
+
+
+def mix(a: str, b: str, t: float) -> str:
+    """Blend colour ``a`` towards ``b`` by ``t`` (0..1)."""
+    ca, cb = QColor(a), QColor(b)
+    r = round(ca.red() + (cb.red() - ca.red()) * t)
+    g = round(ca.green() + (cb.green() - ca.green()) * t)
+    bl = round(ca.blue() + (cb.blue() - ca.blue()) * t)
+    return f"#{r:02X}{g:02X}{bl:02X}"
+
+
+def luminance(hex_value: str) -> float:
+    c = QColor(hex_value)
+    return (0.2126 * c.red() + 0.7152 * c.green() + 0.0722 * c.blue()) / 255
+
+
+def compute_palette(preset: str | None = None, overrides: dict | None = None) -> dict[str, object]:
+    """Full token set for a preset + user overrides (pure: doesn't touch the active theme)."""
+    base = dict(PRESETS.get(preset or DEFAULT_PRESET, PRESETS[DEFAULT_PRESET]))
+    ov = {k: v.upper() for k, v in (overrides or {}).items() if k in EDITABLE and valid_hex(v)}
+    p: dict[str, object] = {k: v for k, v in base.items() if k != "name"}
+    p.update(ov)
+    bg, panel, text = str(p["BG"]), str(p["PANEL"]), str(p["TEXT"])
+    if {"BG", "PANEL", "TEXT"} & ov.keys():  # base shades no longer match: derive them
+        p["PANEL_2"] = mix(panel, text, 0.04)
+        p["BORDER"] = mix(panel, text, 0.12)
+        p["TEXT_2"] = mix(text, bg, 0.45)
+    accent, panel_2, border, text_2 = str(p["ACCENT"]), str(p["PANEL_2"]), str(p["BORDER"]), str(p["TEXT_2"])
+    dark = luminance(bg) < 0.5
+    p.update(
+        DARK=dark,
+        PANEL_3=mix(panel_2, text, 0.04),
+        BORDER_HI=mix(border, text, 0.08),
+        TEXT_3=mix(text_2, bg, 0.35),
+        ACCENT_HI=mix(accent, text, 0.35),
+        ACCENT_DIM=mix(panel, accent, 0.35),
+        ACCENT_DEEP=mix(accent, bg, 0.4),
+        SILVER=mix(text, text_2, 0.3),
+        SIDEBAR=mix(bg, panel, 0.35),
+        PRIMARY_BG=mix(text, text_2, 0.08),
+        PRIMARY_BG2=mix(text, text_2, 0.3),
+        PRIMARY_FG=bg,
+        SUCCESS="#7FB59A" if dark else "#2F8A5B",
+        WARNING="#D2B072" if dark else "#A97A1C",
+        DANGER="#D27A7A" if dark else "#C04545",
+    )
+    panel_3 = str(p["PANEL_3"])
+    p["LEVELS"] = [panel_3, mix(panel_3, accent, 0.3), mix(panel_3, accent, 0.55),
+                   mix(panel_3, accent, 0.8), str(p["ACCENT_HI"])]
+    p["DANGER_BORDER"] = mix(str(p["DANGER"]), bg, 0.65)
+    p["DANGER_BG"] = mix(str(p["DANGER"]), bg, 0.88)
+    return p
+
+
+# Active tokens (module globals, read at call time by the whole UI).
+BG = PANEL = PANEL_2 = PANEL_3 = BORDER = BORDER_HI = TEXT = TEXT_2 = TEXT_3 = ""
+ACCENT = ACCENT_HI = ACCENT_DIM = ACCENT_DEEP = SILVER = SIDEBAR = ""
+PRIMARY_BG = PRIMARY_BG2 = PRIMARY_FG = SUCCESS = WARNING = DANGER = DANGER_BORDER = DANGER_BG = ""
+DARK = True
+LEVELS: list[str] = []
+PRIORITY_COLORS: dict[int, str] = {}
+ACTIVE_PRESET = DEFAULT_PRESET
+ACTIVE_OVERRIDES: dict[str, str] = {}
+
+
+def configure(preset: str | None = None, overrides: dict | None = None) -> None:
+    """Activate a palette. Call before UI modules are imported (some read colours at import)."""
+    global PRIORITY_COLORS, ACTIVE_PRESET, ACTIVE_OVERRIDES
+    pal = compute_palette(preset, overrides)
+    globals().update(pal)
+    ACTIVE_PRESET = preset if preset in PRESETS else DEFAULT_PRESET
+    ACTIVE_OVERRIDES = {k: v for k, v in (overrides or {}).items() if k in EDITABLE and valid_hex(v)}
+    PRIORITY_COLORS = {0: TEXT_3, 1: ACCENT, 2: WARNING, 3: DANGER}
+
+
+configure()
 
 FONT_FAMILY = "Inter"
+
+
+def _svg_assets() -> tuple[str, str]:
+    """Checkbox tick and combo chevron SVGs coloured for the active palette."""
+    from obsidian.config import data_dir
+    folder = data_dir() / "theme"
+    folder.mkdir(parents=True, exist_ok=True)
+    check, chevron = folder / "check.svg", folder / "chevron.svg"
+    check.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'
+                     f'{PRIMARY_FG}" stroke-width="3" stroke-linecap="round" stroke-linejoin="round">'
+                     '<path d="M5 12.5l4.5 4.5L19 7.5"/></svg>', encoding="utf-8")
+    chevron.write_text('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="'
+                       f'{TEXT_2}" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round">'
+                       '<path d="M6 9l6 6 6-6"/></svg>', encoding="utf-8")
+    return check.as_posix(), chevron.as_posix()
+
+
+def title_bar(hwnd: int) -> None:
+    """Colour the native Windows title bar to match the palette."""
+    from obsidian.integrations.windows import apply_dark_title_bar
+    c, t, b = QColor(BG), QColor(TEXT), QColor(BORDER)
+    apply_dark_title_bar(hwnd, (c.red(), c.green(), c.blue()), dark=DARK,
+                         text_rgb=(t.red(), t.green(), t.blue()), border_rgb=(b.red(), b.green(), b.blue()))
 
 
 def qcolor(hex_value: str, alpha: int = 255) -> QColor:
@@ -65,6 +177,7 @@ def font(px: int, weight: QFont.Weight = QFont.Weight.Normal, spacing: float = 0
 
 
 def stylesheet() -> str:
+    check, chevron = _svg_assets()
     return f"""
 * {{
     font-family: "{FONT_FAMILY}";
@@ -79,7 +192,7 @@ QToolTip {{
 }}
 
 /* ---- sidebar ---------------------------------------------------------- */
-#sidebar {{ background: #0C0D10; border-right: 1px solid {BORDER}; }}
+#sidebar {{ background: {SIDEBAR}; border-right: 1px solid {BORDER}; }}
 #wordmark {{ font-size: 13px; font-weight: 600; letter-spacing: 4px; color: {TEXT}; }}
 #wordmarkSub {{ font-size: 11px; color: {TEXT_3}; letter-spacing: 0.5px; }}
 #navButton {{
@@ -128,15 +241,15 @@ QPushButton:hover {{ background: {PANEL_3}; border-color: {BORDER_HI}; }}
 QPushButton:pressed {{ background: {PANEL}; }}
 QPushButton:disabled {{ color: {TEXT_3}; background: {PANEL}; border-color: {BORDER}; }}
 QPushButton#primary {{
-    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #DDE3EC, stop:1 #B9C3D2);
-    color: #0B0D11; border: 1px solid #E8ECF2; font-weight: 600;
+    background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {PRIMARY_BG}, stop:1 {PRIMARY_BG2});
+    color: {PRIMARY_FG}; border: 1px solid {PRIMARY_BG}; font-weight: 600;
 }}
-QPushButton#primary:hover {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 #EEF1F6, stop:1 #C9D2DE); }}
+QPushButton#primary:hover {{ background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {TEXT}, stop:1 {PRIMARY_BG}); }}
 QPushButton#primary:disabled {{ background: {PANEL_2}; color: {TEXT_3}; border-color: {BORDER}; }}
 QPushButton#ghost {{ background: transparent; border: 1px solid transparent; color: {TEXT_2}; }}
 QPushButton#ghost:hover {{ background: {PANEL_2}; color: {TEXT}; }}
-QPushButton#danger {{ background: transparent; border: 1px solid #4A2C30; color: {DANGER}; }}
-QPushButton#danger:hover {{ background: #24171A; }}
+QPushButton#danger {{ background: transparent; border: 1px solid {DANGER_BORDER}; color: {DANGER}; }}
+QPushButton#danger:hover {{ background: {DANGER_BG}; }}
 QPushButton#segment {{
     background: transparent; border: 1px solid transparent; border-radius: 8px;
     padding: 6px 12px; color: {TEXT_2}; font-size: 12px;
@@ -166,7 +279,7 @@ QSpinBox::up-button, QSpinBox::down-button, QDateEdit::up-button, QDateEdit::dow
     width: 0px; border: none;
 }}
 QComboBox::drop-down, QDateEdit::drop-down {{ border: none; width: 22px; }}
-QComboBox::down-arrow, QDateEdit::down-arrow {{ image: url({resource_path('assets', 'chevron.svg').as_posix()}); width: 10px; height: 10px; }}
+QComboBox::down-arrow, QDateEdit::down-arrow {{ image: url({chevron}); width: 10px; height: 10px; }}
 QComboBox QAbstractItemView {{
     background: {PANEL_2}; border: 1px solid {BORDER_HI}; border-radius: 8px; padding: 4px;
     selection-background-color: {PANEL_3}; outline: none;
@@ -183,7 +296,7 @@ QCheckBox {{ font-size: 13px; spacing: 8px; }}
 QCheckBox::indicator {{
     width: 16px; height: 16px; border-radius: 5px; border: 1px solid {BORDER_HI}; background: {PANEL_2};
 }}
-QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url({resource_path('assets', 'check.svg').as_posix()}); }}
+QCheckBox::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; image: url({check}); }}
 
 /* ---- scrolling -------------------------------------------------------- */
 QScrollArea {{ background: transparent; border: none; }}

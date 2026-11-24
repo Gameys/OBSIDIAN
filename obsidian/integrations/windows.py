@@ -100,24 +100,43 @@ def desktop_dir() -> Path:
     return Path.home() / "Desktop"
 
 
-def shortcut_path() -> Path:
-    return desktop_dir() / f"{APP_NAME}.lnk"
+def _display_name() -> str:
+    try:
+        from obsidian.ui import branding
+        return branding.NAME
+    except ImportError:
+        return APP_NAME
 
 
-def create_desktop_shortcut() -> Path:
-    """Create (or refresh) OBSIDIAN.lnk on the desktop via the WScript.Shell COM object."""
+def shortcut_path(name: str | None = None) -> Path:
+    return desktop_dir() / f"{name or _display_name()}.lnk"
+
+
+def create_desktop_shortcut(name: str | None = None, icon: str | None = None,
+                            desktop: Path | None = None) -> Path:
+    """Create (or refresh) "<display name>.lnk" on the desktop via the WScript.Shell COM object.
+
+    ``icon`` is an .ico file to show instead of the exe's built-in icon (custom logo).
+    """
     if not IS_WINDOWS:
         raise OSError("Desktop shortcuts are only supported on Windows.")
-    link = shortcut_path()
+    name = name or _display_name()
+    link = (desktop / f"{name}.lnk") if desktop else shortcut_path(name)
+    if icon is None:
+        try:
+            from obsidian.ui import branding
+            icon = branding.shortcut_icon()
+        except ImportError:
+            icon = None
     if is_frozen():
         target, args = sys.executable, ""
         workdir = str(Path(sys.executable).parent)
-        icon = sys.executable
+        icon = icon or sys.executable
     else:
         target = str(source_interpreter())
         args = f'"{source_launcher()}"'
         workdir = str(source_launcher().parent)
-        icon = str(resource_path("assets", "obsidian.ico"))
+        icon = icon or str(resource_path("assets", "obsidian.ico"))
 
     def q(s: str) -> str:  # PowerShell single-quote escaping
         return "'" + s.replace("'", "''") + "'"
@@ -125,7 +144,7 @@ def create_desktop_shortcut() -> Path:
     script = (
         "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(str(link)) + ");"
         f"$s.TargetPath={q(target)};$s.Arguments={q(args)};$s.WorkingDirectory={q(workdir)};"
-        f"$s.IconLocation={q(icon)};$s.Description={q('OBSIDIAN productivity dashboard')};$s.Save()"
+        f"$s.IconLocation={q(icon)};$s.Description={q(name + ' productivity dashboard')};$s.Save()"
     )
     subprocess.run(
         ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
@@ -145,23 +164,26 @@ def set_app_user_model_id() -> None:
             pass
 
 
-def apply_dark_title_bar(hwnd: int, caption_rgb: tuple[int, int, int] = (9, 10, 12)) -> None:
-    """Dark, colour-matched native title bar on Windows 10 (20H1+) and 11."""
+def apply_dark_title_bar(hwnd: int, caption_rgb: tuple[int, int, int] = (9, 10, 12), dark: bool = True,
+                         text_rgb: tuple[int, int, int] = (242, 243, 245),
+                         border_rgb: tuple[int, int, int] = (36, 40, 50)) -> None:
+    """Colour-matched native title bar on Windows 10 (20H1+) and 11 (dark or light themes)."""
     if not IS_WINDOWS or not hwnd:
         return
+
+    def colorref(rgb: tuple[int, int, int]) -> ctypes.c_int:
+        r, g, b = rgb
+        return ctypes.c_int(r | (g << 8) | (b << 16))  # COLORREF 0x00BBGGRR
+
     try:
         dwm = ctypes.windll.dwmapi
-        on = ctypes.c_int(1)
+        mode = ctypes.c_int(1 if dark else 0)
         for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old)
-            if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on)) == 0:
+            if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(mode), ctypes.sizeof(mode)) == 0:
                 break
-        r, g, b = caption_rgb
-        color = ctypes.c_int(r | (g << 8) | (b << 16))  # COLORREF 0x00BBGGRR
-        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), ctypes.sizeof(color))  # caption
-        border = ctypes.c_int(0x0032_2824)  # #242832
-        dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border), ctypes.sizeof(border))
-        text = ctypes.c_int(0x00F5F3F2)
-        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text), ctypes.sizeof(text))
+        for attr, rgb in ((35, caption_rgb), (34, border_rgb), (36, text_rgb)):  # caption, border, text
+            value = colorref(rgb)
+            dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(value), ctypes.sizeof(value))
     except (AttributeError, OSError):
         pass
 

@@ -162,11 +162,9 @@ def main(argv: list[str] | None = None) -> int:
 
     from obsidian.context import build_context
     from obsidian.storage.db import DatabaseKeyError, is_plaintext
-    from obsidian.ui import theme
-    from obsidian.ui.hub import Hub
-    from obsidian.ui.main_window import MainWindow
+    from obsidian.ui import branding, theme
 
-    theme.apply(app)
+    theme.apply(app)  # default look for anything shown before settings load
     try:
         ctx = build_context()
     except DatabaseKeyError as exc:
@@ -174,6 +172,15 @@ def main(argv: list[str] | None = None) -> int:
         if not _offer_fresh_start(str(exc)):
             return 2
         ctx = build_context()
+    # Personalisation must be active before UI modules are imported (some read colours at import).
+    theme.configure(ctx.settings.get("theme_preset"), ctx.settings.get("theme_overrides"))
+    branding.configure(ctx.settings)
+    theme.apply(app)
+    app.setApplicationDisplayName(branding.NAME)
+    app.setWindowIcon(branding.app_icon())
+
+    from obsidian.ui.hub import Hub
+    from obsidian.ui.main_window import MainWindow
     if not args.smoke_test:
         try:
             ctx.startup.refresh_path()

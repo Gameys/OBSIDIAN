@@ -13,7 +13,6 @@ from obsidian.ui import theme
 from obsidian.ui.hub import Hub
 from obsidian.ui.widgets import Card, SegmentBar, label
 
-LEVEL_COLORS = [theme.PANEL_3, "#2A3446", "#3E5170", "#6C86AD", "#B3C4DE"]
 MAX_CELL = 17
 MIN_CELL = 6
 GAP = 3
@@ -116,7 +115,7 @@ class ContributionGraph(QWidget):
             self._cells[d.day] = rect
             path = QPainterPath()
             path.addRoundedRect(rect, radius, radius)
-            p.fillPath(path, QColor(LEVEL_COLORS[activity_level(d.score(self.metric_key))]))
+            p.fillPath(path, QColor(theme.LEVELS[activity_level(d.score(self.metric_key))]))
             if d.day == self.selected or d.day == self._hover:
                 p.setPen(QPen(QColor(theme.TEXT if d.day == self.selected else theme.SILVER), 1.2))
                 p.drawPath(path)
@@ -167,7 +166,7 @@ class Legend(QWidget):
         p.setFont(theme.font(10, QFont.Weight.Medium))
         p.setPen(QColor(theme.TEXT_3))
         p.drawText(QRectF(0, 0, 30, 16), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "Less")
-        for i, c in enumerate(LEVEL_COLORS):
+        for i, c in enumerate(theme.LEVELS):
             path = QPainterPath()
             path.addRoundedRect(QRectF(36 + i * 15, 2, 11, 11), 2.5, 2.5)
             p.fillPath(path, QColor(c))

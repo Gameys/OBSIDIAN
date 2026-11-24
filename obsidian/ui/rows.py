@@ -13,7 +13,6 @@ from PySide6.QtWidgets import (
 from obsidian.core.models import CalendarEvent, Goal, PRIORITY_LABELS, Task
 from obsidian.core.timeutil import format_duration, local_today, now_utc
 from obsidian.core.validation import ValidationError
-from obsidian.integrations.windows import apply_dark_title_bar
 from obsidian.ui import icons, theme
 from obsidian.ui.widgets import ColorBar, Dot, RoundCheck, SegmentBar, button, icon_button, label
 
@@ -44,7 +43,7 @@ def confirm(parent: QWidget, title: str, text: str, ok_text: str = "Delete") -> 
     ok.setObjectName("danger")
     cancel = box.addButton("Cancel", QMessageBox.ButtonRole.RejectRole)
     box.setDefaultButton(cancel)
-    apply_dark_title_bar(int(box.winId()))
+    theme.title_bar(int(box.winId()))
     box.exec()
     return box.clickedButton() is ok
 
@@ -287,7 +286,7 @@ class TaskDialog(QDialog):
 
     def showEvent(self, e) -> None:
         super().showEvent(e)
-        apply_dark_title_bar(int(self.winId()))
+        theme.title_bar(int(self.winId()))
 
     def _save(self) -> None:
         due = self.due.date().toPython() if self.has_due.isChecked() else None
