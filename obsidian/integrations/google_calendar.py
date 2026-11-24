@@ -12,9 +12,14 @@ from __future__ import annotations
 
 import json
 import logging
+import threading
+import time
+import webbrowser
 from datetime import date, datetime, timedelta
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 from typing import Any, Callable
+from urllib.parse import parse_qs, urlparse
 
 import requests
 from google.auth.exceptions import RefreshError, TransportError
@@ -64,6 +69,54 @@ def parse_client_config(raw: str | bytes) -> dict[str, Any]:
             "redirect_uris": ["http://localhost"],
         }
     }
+
+
+_PAGE = """<!doctype html><html><head><meta charset="utf-8"><title>OBSIDIAN</title></head>
+<body style="background:#090A0C;color:#F2F3F5;font-family:Segoe UI,Inter,sans-serif;display:flex;
+align-items:center;justify-content:center;height:100vh;margin:0"><div style="text-align:center">
+<div style="letter-spacing:6px;color:#858B98;font-size:13px">OBSIDIAN</div>
+<h2 style="font-weight:600">{title}</h2><p style="color:#858B98">{text}</p></div></body></html>"""
+
+
+class _LoopbackServer(HTTPServer):
+    timeout = 0.5  # handle_request() returns twice a second so cancel/timeout stay responsive
+
+    def __init__(self, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        self.callback_path: str | None = None
+
+
+class _CallbackHandler(BaseHTTPRequestHandler):
+    def do_GET(self) -> None:  # noqa: N802
+        params = parse_qs(urlparse(self.path).query)
+        if "code" not in params and "error" not in params:
+            self.send_response(404)
+            self.end_headers()
+            return
+        ok = "code" in params
+        page = _PAGE.format(
+            title="Connected to Google Calendar" if ok else "Google sign-in did not complete",
+            text="You can close this tab and return to OBSIDIAN." if ok
+            else "Return to OBSIDIAN for details.")
+        body = page.encode("utf-8")
+        self.send_response(200)
+        self.send_header("Content-Type", "text/html; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
+        self.wfile.write(body)
+        self.server.callback_path = self.path  # type: ignore[attr-defined]
+
+    def log_message(self, *_args) -> None:  # keep the authorization code out of any log
+        pass
+
+
+def _describe_oauth_error(code: str) -> str:
+    if code == "access_denied":
+        return ("Google denied access (access_denied). Either you clicked Cancel, or your Google address "
+                "is not listed under Test users on the OAuth consent screen.")
+    if code in ("admin_policy_enforced", "org_internal"):
+        return f"Your Google Workspace administrator blocks this app ({code})."
+    return f"Google sign-in failed ({code[:60]})."
 
 
 def _event_from_api(item: dict[str, Any], calendar: CalendarInfo) -> CalendarEvent | None:
@@ -181,23 +234,53 @@ class GoogleCalendarProvider:
         token = self.store.get_json(TOKEN_KEY) or {}
         return token.get("account", "") or "Google account"
 
-    def connect(self, timeout_seconds: int = 300) -> str:
-        """Run the browser consent flow (blocking — call from a worker thread). Returns the account."""
-        from google_auth_oauthlib.flow import InstalledAppFlow
+    def connect(self, timeout_seconds: int = 180, cancel: threading.Event | None = None,
+                on_url: Callable[[str], None] | None = None, open_browser: bool = True) -> str:
+        """Run the browser consent flow (blocking — call from a worker thread). Returns the account.
+
+        Uses a loopback redirect (RFC 8252) with PKCE. ``cancel`` aborts within half a second;
+        ``on_url`` receives the sign-in URL so the UI can offer to copy it.
+        """
+        from google_auth_oauthlib.flow import Flow
 
         client = self.store.get_json(CLIENT_KEY)
         if not client:
             raise AuthError("Import your Google OAuth client file first.")
-        flow = InstalledAppFlow.from_client_config(client, SCOPES)
+        flow = Flow.from_client_config(client, SCOPES)
         try:
-            creds = flow.run_local_server(
-                host="localhost", port=0, open_browser=True, timeout_seconds=timeout_seconds,
-                prompt="consent", access_type="offline",
-                success_message="OBSIDIAN is connected to Google Calendar. You can close this tab.",
-            )
-        except Exception as exc:  # the flow raises a variety of errors (timeout, denied, socket)
-            log.warning("Google OAuth flow failed: %s", type(exc).__name__)
-            raise AuthError("Google sign-in was cancelled or did not complete.") from None
+            server = _LoopbackServer(("127.0.0.1", 0), _CallbackHandler)
+        except OSError:
+            raise AuthError("Could not open a local port for Google sign-in.") from None
+        port = server.server_address[1]
+        flow.redirect_uri = f"http://127.0.0.1:{port}/"
+        auth_url, _state = flow.authorization_url(access_type="offline", prompt="consent")
+        if on_url:
+            on_url(auth_url)
+        if open_browser:
+            webbrowser.open(auth_url, new=1)
+        deadline = time.monotonic() + timeout_seconds
+        try:
+            while server.callback_path is None:
+                if cancel is not None and cancel.is_set():
+                    raise AuthError("Sign-in cancelled.")
+                if time.monotonic() > deadline:
+                    raise AuthError(
+                        "Google sign-in did not complete. If Google showed an error page such as "
+                        "“Access blocked” or “Error 403: access_denied”, add your Google address under "
+                        "Test users on the OAuth consent screen (Google Auth Platform → Audience), then try again.")
+                server.handle_request()
+        finally:
+            server.server_close()
+        params = parse_qs(urlparse(server.callback_path).query)
+        if "error" in params:
+            raise AuthError(_describe_oauth_error(params["error"][0]))
+        try:
+            # oauthlib insists on https; the loopback redirect itself is plain http by design.
+            flow.fetch_token(authorization_response=f"https://127.0.0.1:{port}{server.callback_path}")
+        except Exception as exc:
+            log.warning("Google token exchange failed: %s", type(exc).__name__)
+            raise AuthError("Google sign-in failed while exchanging the code. Please try again.") from None
+        creds = flow.credentials
         if not creds or not creds.refresh_token:
             raise AuthError("Google did not return a refresh token. Remove OBSIDIAN's access at "
                             "myaccount.google.com/permissions and try again.")

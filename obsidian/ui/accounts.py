@@ -1,7 +1,10 @@
 """Calendar account connection panels (Google OAuth and iCloud CalDAV)."""
 from __future__ import annotations
 
-from PySide6.QtCore import Qt, Signal
+import threading
+
+from PySide6.QtCore import Qt, QTimer, Signal, Slot
+from PySide6.QtGui import QGuiApplication
 from PySide6.QtWidgets import QFileDialog, QFrame, QHBoxLayout, QLabel, QLineEdit, QVBoxLayout, QWidget
 
 from obsidian.context import AppContext
@@ -85,14 +88,27 @@ class GooglePanel(_Panel):
         self.disconnect_btn.clicked.connect(self._disconnect)
         self.remove_client_btn = button("Remove client file", "ghost")
         self.remove_client_btn.clicked.connect(self._remove_client)
-        for b in (self.console_btn, self.import_btn, self.remove_client_btn):
+        self.copy_btn = button("Copy sign-in link", "ghost", "link")
+        self.copy_btn.setToolTip("Paste this into the browser where you're signed in to Google")
+        self.copy_btn.clicked.connect(self._copy_link)
+        self.cancel_btn = button("Cancel", "")
+        self.cancel_btn.clicked.connect(self._cancel)
+        for b in (self.console_btn, self.import_btn, self.remove_client_btn, self.copy_btn):
             row.addWidget(b)
         row.addStretch(1)
         row.addWidget(self.disconnect_btn)
+        row.addWidget(self.cancel_btn)
         row.addWidget(self.connect_btn)
         self.content.addLayout(row)
+        self._cancel_event: threading.Event | None = None
+        self._auth_url = ""
         if sync:
-            sync.status_changed.connect(lambda *_: self.refresh())
+            # Bound QObject slot: Qt disconnects it automatically if this panel is destroyed.
+            sync.status_changed.connect(self._on_sync_status)
+        self.refresh()
+
+    @Slot(str, str)
+    def _on_sync_status(self, _state: str, _text: str) -> None:
         self.refresh()
 
     def refresh(self) -> None:
@@ -101,12 +117,14 @@ class GooglePanel(_Panel):
         connected = g.is_connected()
         self.steps.setVisible(not has_client)
         self.console_btn.setVisible(not has_client)
-        self.import_btn.setVisible(not connected)
+        self.import_btn.setVisible(not connected and not self.busy)
         self.import_btn.setText("Replace client file…" if has_client else "Import client file…")
-        self.remove_client_btn.setVisible(has_client and not connected)
+        self.remove_client_btn.setVisible(has_client and not connected and not self.busy)
+        self.copy_btn.setVisible(self.busy and bool(self._auth_url))
+        self.cancel_btn.setVisible(self.busy)
         self.connect_btn.setVisible(has_client and not connected)
         self.connect_btn.setEnabled(not self.busy)
-        self.connect_btn.setText("Waiting for browser…" if self.busy else "Connect Google")
+        self.connect_btn.setText("Waiting for Google…" if self.busy else "Connect Google")
         self.disconnect_btn.setVisible(connected)
         if connected:
             self.set_badge(g.account_label(), True)
@@ -146,13 +164,35 @@ class GooglePanel(_Panel):
         self.changed.emit()
 
     def _connect(self) -> None:
+        if self.busy:
+            return
         self.busy = True
-        self.show_message("A browser window opened. Sign in to Google and allow read-only calendar access.")
+        self._auth_url = ""
+        cancel = threading.Event()
+        self._cancel_event = cancel
+        self.show_message("A browser tab opened. Sign in to Google and allow read-only calendar access. "
+                          "If Google shows an error, click Cancel and check the step it mentions.")
         self.refresh()
-        run_async(self.ctx.google.connect, self._connected, self._connect_failed)
+
+        def got_url(url: str) -> None:
+            self._auth_url = url  # plain attribute write; picked up by the next refresh
+        run_async(lambda: self.ctx.google.connect(cancel=cancel, on_url=got_url),
+                  self._connected, self._connect_failed)
+        QTimer.singleShot(800, self.refresh)  # reveal "Copy sign-in link" once the URL exists
+
+    def _cancel(self) -> None:
+        if self._cancel_event:
+            self._cancel_event.set()
+        self.cancel_btn.setEnabled(False)
+
+    def _copy_link(self) -> None:
+        if self._auth_url:
+            QGuiApplication.clipboard().setText(self._auth_url)
+            self.show_message("Sign-in link copied. Paste it into the browser where you use your Google account.")
 
     def _connected(self, account: str) -> None:
         self.busy = False
+        self.cancel_btn.setEnabled(True)
         self.show_message(f"Connected{(' as ' + account) if account else ''}.", "success")
         self.refresh()
         self.changed.emit()
@@ -161,6 +201,7 @@ class GooglePanel(_Panel):
 
     def _connect_failed(self, exc: Exception) -> None:
         self.busy = False
+        self.cancel_btn.setEnabled(True)
         self.show_message(str(exc) if isinstance(exc, CalendarError) else "Sign-in failed.", "error")
         self.refresh()
 

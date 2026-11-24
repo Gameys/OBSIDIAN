@@ -100,7 +100,8 @@ OBSIDIAN checks the login against `caldav.icloud.com` before it saves anything.
 | "Access blocked: app has not completed verification" | Add your Google address under **Test users** on the consent screen. |
 | "The Google Calendar API is not enabled" | Enable it in the API Library (step 2) for the same project. |
 | "Offline — showing cached events" | There's no network. OBSIDIAN retries after 30 s, 1 min, 2 min and then every 5 min. |
-| Sign-in window closed by mistake | Click **Connect Google** again. Sign-in times out after 5 minutes. |
+| Sign-in window closed by mistake, or Google showed an error page | Click **Cancel** in OBSIDIAN, fix the step Google mentions, then click **Connect Google** again. Sign-in times out after 3 minutes. |
+| The browser opened with the wrong Google account | While OBSIDIAN is waiting, click **Copy sign-in link** and paste it into the browser profile where you use that account. |
 
 Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never written to the logs.
 

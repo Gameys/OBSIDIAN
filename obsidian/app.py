@@ -28,7 +28,8 @@ def setup_logging() -> None:
     logging.basicConfig(level=logging.INFO, handlers=handlers,
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     # Third-party HTTP/OAuth libraries can log URLs containing tokens at DEBUG; keep them quiet.
-    for noisy in ("urllib3", "requests_oauthlib", "oauthlib", "google", "caldav", "niquests"):
+    for noisy in ("urllib3", "requests_oauthlib", "oauthlib", "google", "google_auth_oauthlib", "caldav",
+                  "niquests"):
         logging.getLogger(noisy).setLevel(logging.WARNING)
 
     def excepthook(exc_type, exc, tb):
