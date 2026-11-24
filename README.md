@@ -124,6 +124,25 @@ Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never writte
 - Authentication failures are reported as "Reconnect". Network failures fall back to the offline cache and retry with backoff. Unexpected provider errors are contained, so they never crash the app.
 - `.gitignore` excludes `client_secret*.json`, token files, databases and logs.
 
+### Encrypted data (since v1.5.0)
+- `obsidian.db` is encrypted with **SQLCipher 4** (AES-256 per page, with HMAC-SHA512 integrity checks). A copied database file can't be read without its key.
+- The key is a random 256-bit value stored in **Windows Credential Manager** (`OBSIDIAN` → `db.key`). It's saved and read back before any data is encrypted.
+- Existing unencrypted databases are converted on first launch. The encrypted copy is checked row count by row count before the original is removed.
+- If the key is ever lost, for example after a Windows credential reset, OBSIDIAN tells you and offers to **start fresh**. It never deletes the locked file; it renames it to `obsidian.locked-<date>.db`.
+- Older plaintext copies may remain in free disk space after conversion. **BitLocker** removes that concern entirely.
+
+### Signed updates (since v1.5.0)
+- Every build ships with `OBSIDIAN.exe.sig`, an **Ed25519** signature over its version, size and SHA-256 fingerprint.
+- OBSIDIAN contains only the public key (`obsidian/update_key.py`). Before installing, it refuses an update in any of these cases:
+  - there's no signature,
+  - the signature doesn't verify,
+  - the fingerprint doesn't match,
+  - the version isn't newer than the one running.
+- The bytes it verifies are exactly the bytes it installs.
+- The private signing key is stored only in the build PC's Credential Manager (`OBSIDIAN-build` → `update-signing-key`). It isn't in the repo or the exe. `build.ps1` signs automatically.
+  - **Back it up:** `python tools/sign_update.py export D:\somewhere-offline\obsidian-signing.key`. If it's lost, future builds need a new key, and you install that one build manually.
+- To ship an update, put `OBSIDIAN.exe` **and** `OBSIDIAN.exe.sig` in the `new` folder next to the installed exe.
+
 ---
 
 ## 5. Building from source

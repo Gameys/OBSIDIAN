@@ -7,6 +7,8 @@ keyring>=25,<26
 caldav>=1.4
 icalendar>=6
 tzdata>=2024.1
+sqlcipher3-wheels>=0.5    # encrypted SQLite (SQLCipher 4, AES-256)
+cryptography>=42          # Ed25519 update signatures
 
 # Build & test
 pyinstaller>=6.10

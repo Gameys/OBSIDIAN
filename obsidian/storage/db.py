@@ -84,19 +84,129 @@ MIGRATIONS: list[str] = [
 ]
 
 
+SQLITE_HEADER = b"SQLite format 3\x00"
+
+
+class DatabaseKeyError(RuntimeError):
+    """The encrypted database can't be opened with the available key."""
+
+
+def is_plaintext(path: Path | str) -> bool:
+    """True if ``path`` is an unencrypted SQLite file (encrypted files start with random bytes)."""
+    try:
+        with open(path, "rb") as f:
+            return f.read(16) == SQLITE_HEADER
+    except OSError:
+        return False
+
+
+def _driver(key: bytes | None):
+    if key is None:
+        return sqlite3
+    from sqlcipher3 import dbapi2  # SQLCipher: AES-256 page encryption, HMAC-SHA512 integrity
+    return dbapi2
+
+
+def _apply_key(conn, key: bytes) -> None:
+    try:
+        conn.execute("PRAGMA cipher_log_level = NONE")  # keep SQLCipher's own logging off stderr
+    except Exception:  # older builds don't have it
+        pass
+    # A raw 256-bit key (x'..') skips the passphrase KDF: the key is already random.
+    conn.execute(f"PRAGMA key = \"x'{key.hex()}'\"")
+    try:
+        conn.execute("SELECT count(*) FROM sqlite_master").fetchone()
+    except Exception:
+        raise DatabaseKeyError("The database could not be unlocked with the stored key.") from None
+
+
+def encrypt_existing(path: Path | str, key: bytes) -> None:
+    """Convert a plaintext database to SQLCipher in place.
+
+    Order matters for safety: export to a temp file, verify every table's row count with the key,
+    and only then swap files and delete the plaintext original.
+    """
+    path = Path(path)
+    tmp = path.with_name(path.name + ".encrypting")
+    backup = path.with_name(path.name + ".plaintext-backup")
+    for leftover in (tmp,):
+        if leftover.exists():
+            leftover.unlink()
+    plain = sqlite3.connect(str(path))
+    try:
+        plain.execute("PRAGMA wal_checkpoint(TRUNCATE)")  # fold the WAL into the main file first
+        plain.execute("PRAGMA journal_mode = DELETE")
+        tables = [r[0] for r in plain.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table' AND name NOT LIKE 'sqlite_%'")]
+        counts = {t: plain.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0] for t in tables}
+        version = plain.execute("PRAGMA user_version").fetchone()[0]
+    finally:
+        plain.close()
+
+    dbapi2 = _driver(key)
+    conn = dbapi2.connect(str(path))
+    try:
+        try:
+            conn.execute("PRAGMA cipher_log_level = NONE")
+        except Exception:
+            pass
+        conn.execute(f"ATTACH DATABASE ? AS encrypted KEY \"x'{key.hex()}'\"", (str(tmp),))
+        conn.execute("SELECT sqlcipher_export('encrypted')")
+        conn.execute(f"PRAGMA encrypted.user_version = {int(version)}")
+        conn.execute("DETACH DATABASE encrypted")
+    finally:
+        conn.close()
+
+    check = dbapi2.connect(str(tmp))
+    try:
+        _apply_key(check, key)
+        for t, n in counts.items():
+            got = check.execute(f'SELECT count(*) FROM "{t}"').fetchone()[0]
+            if got != n:
+                raise RuntimeError(f"Encryption check failed for table {t}: {got} != {n}")
+        if check.execute("PRAGMA user_version").fetchone()[0] != version:
+            raise RuntimeError("Encryption check failed: schema version mismatch")
+    finally:
+        check.close()
+
+    path.replace(backup)
+    tmp.replace(path)
+    for f in (backup, path.with_name(path.name + "-wal"), path.with_name(path.name + "-shm")):
+        try:
+            f.unlink()
+        except FileNotFoundError:
+            pass
+    log.info("Database encrypted (%d tables verified)", len(counts))
+
+
 class Database:
     """Thread-safe wrapper around a single SQLite connection.
 
     The calendar sync runs on a worker thread, so every access goes through a lock.
+    With ``key`` the file is encrypted with SQLCipher; a plaintext file is converted on first open.
     """
 
-    def __init__(self, path: Path | str) -> None:
+    def __init__(self, path: Path | str, key: bytes | None = None) -> None:
         self.path = str(path)
+        self.encrypted = key is not None
         if self.path != ":memory:":
             Path(self.path).parent.mkdir(parents=True, exist_ok=True)
+            if key is not None and is_plaintext(self.path):
+                encrypt_existing(self.path, key)
         self._lock = threading.RLock()
-        self._conn = sqlite3.connect(self.path, check_same_thread=False, isolation_level=None)
-        self._conn.row_factory = sqlite3.Row
+        driver = _driver(key)
+        self._conn = driver.connect(self.path, check_same_thread=False, isolation_level=None)
+        if key is not None:
+            try:
+                _apply_key(self._conn, key)
+            except DatabaseKeyError:
+                self._conn.close()
+                raise
+        elif self.path != ":memory:" and Path(self.path).exists() and Path(self.path).stat().st_size \
+                and not is_plaintext(self.path):
+            self._conn.close()
+            raise DatabaseKeyError("This database is encrypted and no key was provided.")
+        self._conn.row_factory = driver.Row
         self._conn.execute("PRAGMA foreign_keys = ON")
         if self.path != ":memory:":
             self._conn.execute("PRAGMA journal_mode = WAL")

@@ -34,5 +34,9 @@ Write-Host "Building OBSIDIAN.exe..."
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
 $exe = Join-Path $PSScriptRoot "dist\OBSIDIAN.exe"
+Write-Host "Signing the build..."
+& $py tools\sign_update.py sign $exe
+if ($LASTEXITCODE -ne 0) { throw "signing failed (first time? run: python tools\sign_update.py init)" }
 Write-Host ""
-Write-Host "Built: $exe  ($([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB)"
+Write-Host "Built: $exe  ($([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB) + OBSIDIAN.exe.sig"
+Write-Host "To ship it as an update, copy OBSIDIAN.exe AND OBSIDIAN.exe.sig into the 'new' folder next to the installed exe."

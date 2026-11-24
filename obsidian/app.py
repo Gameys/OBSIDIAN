@@ -84,6 +84,34 @@ def self_check() -> str:
     return " ".join(results)
 
 
+def _offer_fresh_start(reason: str) -> bool:
+    """The encrypted database can't be unlocked. Never delete it: set it aside if the user agrees."""
+    import time
+
+    from PySide6.QtWidgets import QMessageBox
+
+    path = config.db_path()
+    box = QMessageBox()
+    box.setWindowTitle(APP_NAME)
+    box.setIcon(QMessageBox.Icon.Warning)
+    box.setText("OBSIDIAN can't unlock your saved data.")
+    box.setInformativeText(
+        f"{reason}\n\nThis can happen after Windows credentials are reset. Your data file is kept; "
+        "“Start fresh” renames it and creates a new, empty one.")
+    fresh = box.addButton("Start fresh", QMessageBox.ButtonRole.AcceptRole)
+    box.addButton("Quit", QMessageBox.ButtonRole.RejectRole)
+    box.exec()
+    if box.clickedButton() is not fresh:
+        return False
+    stamp = time.strftime("%Y%m%d-%H%M%S")
+    for suffix in ("", "-wal", "-shm"):
+        f = path.with_name(path.name + suffix)
+        if f.exists():
+            f.replace(path.with_name(f"obsidian.locked-{stamp}.db{suffix}"))
+    log.warning("Locked database set aside; starting fresh")
+    return True
+
+
 def _instance_key() -> str:
     try:
         user = getpass.getuser()
@@ -133,12 +161,19 @@ def main(argv: list[str] | None = None) -> int:
         server.listen(key)
 
     from obsidian.context import build_context
+    from obsidian.storage.db import DatabaseKeyError, is_plaintext
     from obsidian.ui import theme
     from obsidian.ui.hub import Hub
     from obsidian.ui.main_window import MainWindow
 
     theme.apply(app)
-    ctx = build_context()
+    try:
+        ctx = build_context()
+    except DatabaseKeyError as exc:
+        log.error("Database locked: %s", exc)
+        if not _offer_fresh_start(str(exc)):
+            return 2
+        ctx = build_context()
     if not args.smoke_test:
         try:
             ctx.startup.refresh_path()
@@ -175,6 +210,7 @@ def main(argv: list[str] | None = None) -> int:
                 f"ok version={__version__} frozen={config.is_frozen()} visible={win.isVisible()} "
                 f"page={win.current_page()} tray={win.tray is not None} widget={win.widget.isVisible()} "
                 f"font={theme.FONT_FAMILY} db={ctx.db.path} schema={ctx.db.schema_version} "
+                f"encrypted={ctx.db.encrypted and not is_plaintext(ctx.db.path)} "
                 f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}]\n",
                 encoding="utf-8")
             if args.smoke_update and win.check_for_update():

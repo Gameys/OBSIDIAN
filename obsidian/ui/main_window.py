@@ -391,8 +391,13 @@ class MainWindow(QMainWindow):
         self.quit()
 
     def check_for_update(self) -> Path | None:
-        pending = updater.pending_update(updater.current_exe())
+        pending, rejected = updater.inspect_update(updater.current_exe())
         self._pending_update = pending
+        if rejected and rejected != getattr(self, "_rejected_reason", None):
+            self._rejected_reason = rejected  # tell the user once per rejected file
+            self.toast.show_message(f"Update blocked: {rejected}", "error", 8000)
+            if self.tray and not self.isVisible():
+                self.tray.showMessage(APP_NAME, f"An update was blocked: {rejected}", app_icon(), 8000)
         self.update_chip.setVisible(pending is not None)
         if self.tray:
             self.tray_update.setVisible(pending is not None)
@@ -418,11 +423,11 @@ class MainWindow(QMainWindow):
             self.toast.show_message("Updates can only be installed in the packaged OBSIDIAN.exe", "error")
             return
         try:
-            updater.install(exe, new_exe)
+            version = updater.install(exe, new_exe)
         except updater.UpdateError as exc:
-            self.toast.show_message(str(exc), "error", 6000)
+            self.toast.show_message(str(exc), "error", 8000)
             return
-        self.toast.show_message("Update installed — restarting…", "success")
+        self.toast.show_message(f"Verified and installed version {version} — restarting…", "success")
         QTimer.singleShot(600, self.restart)
 
     def _restore_geometry(self) -> None:
