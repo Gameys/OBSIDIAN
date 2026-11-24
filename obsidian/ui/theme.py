@@ -118,6 +118,40 @@ def configure(preset: str | None = None, overrides: dict | None = None) -> None:
 
 configure()
 
+# ---- contribution-graph colours (independent of the app theme, applied live) ----------------
+HEATMAP_STYLES: dict[str, str] = {
+    "theme": "Theme accent",
+    "classic": "Classic",
+    "ocean": "Ocean",
+    "sunset": "Sunset",
+    "violet": "Violet",
+    "mono": "Monochrome",
+    "custom": "Custom colour",
+}
+# Classic: green squares, with shades tuned separately for dark and light themes (lightest → strongest).
+_CLASSIC = {
+    "dark": ["#0E4A2A", "#0F6E33", "#25A244", "#3DD35A"],
+    "light": ["#A6E8B0", "#4CC46A", "#2E9E4F", "#1F6B37"],
+}
+_STYLE_BASE = {"ocean": "#3FA9F5", "sunset": "#F0883E", "violet": "#A371F7"}
+
+
+def heatmap_levels(style: str | None = "theme", custom: str | None = None) -> list[str]:
+    """Five graph colours (empty → most active) for a style, on the active theme's empty-square colour."""
+    empty = PANEL_3
+    if style == "classic":
+        return [empty] + _CLASSIC["dark" if DARK else "light"]
+    if style == "mono":
+        base = TEXT
+    elif style == "custom" and valid_hex(custom):
+        base = str(custom).upper()
+    elif style in _STYLE_BASE:
+        base = _STYLE_BASE[style]
+    else:
+        return list(LEVELS)
+    return [empty, mix(empty, base, 0.3), mix(empty, base, 0.55), mix(empty, base, 0.8), base]
+
+
 FONT_FAMILY = "Inter"
 
 
@@ -239,6 +273,7 @@ QPushButton {{
 }}
 QPushButton:hover {{ background: {PANEL_3}; border-color: {BORDER_HI}; }}
 QPushButton:pressed {{ background: {PANEL}; }}
+QPushButton:checked {{ background: {PANEL_3}; border: 1px solid {ACCENT}; }}
 QPushButton:disabled {{ color: {TEXT_3}; background: {PANEL}; border-color: {BORDER}; }}
 QPushButton#primary {{
     background: qlineargradient(x1:0, y1:0, x2:0, y2:1, stop:0 {PRIMARY_BG}, stop:1 {PRIMARY_BG2});

@@ -4,12 +4,14 @@ from __future__ import annotations
 from datetime import date, timedelta
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
-from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QSpinBox, QToolTip, QWidget
+from PySide6.QtGui import QAction, QActionGroup, QColor, QFont, QIcon, QPainter, QPainterPath, QPen, QPixmap
+from PySide6.QtWidgets import (
+    QColorDialog, QHBoxLayout, QMenu, QSizePolicy, QSpinBox, QToolButton, QToolTip, QWidget,
+)
 
 from obsidian.core.timeutil import format_hours, local_today
 from obsidian.services.analytics import ActivitySummary, DayActivity, activity_level
-from obsidian.ui import theme
+from obsidian.ui import icons, theme
 from obsidian.ui.hub import Hub
 from obsidian.ui.widgets import Card, SegmentBar, label
 
@@ -107,6 +109,7 @@ class ContributionGraph(QWidget):
                     p.drawText(QRectF(LEFT + col * step, 0, 40, TOP - 4),
                                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, month_start.strftime("%b"))
                     last_col = col
+        palette = levels()
         for d in days:
             idx = (d.day - first).days
             col, row = idx // 7, d.day.weekday()
@@ -115,7 +118,7 @@ class ContributionGraph(QWidget):
             self._cells[d.day] = rect
             path = QPainterPath()
             path.addRoundedRect(rect, radius, radius)
-            p.fillPath(path, QColor(theme.LEVELS[activity_level(d.score(self.metric_key))]))
+            p.fillPath(path, QColor(palette[activity_level(d.score(self.metric_key))]))
             if d.day == self.selected or d.day == self._hover:
                 p.setPen(QPen(QColor(theme.TEXT if d.day == self.selected else theme.SILVER), 1.2))
                 p.drawPath(path)
@@ -166,7 +169,7 @@ class Legend(QWidget):
         p.setFont(theme.font(10, QFont.Weight.Medium))
         p.setPen(QColor(theme.TEXT_3))
         p.drawText(QRectF(0, 0, 30, 16), Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignRight, "Less")
-        for i, c in enumerate(theme.LEVELS):
+        for i, c in enumerate(levels()):
             path = QPainterPath()
             path.addRoundedRect(QRectF(36 + i * 15, 2, 11, 11), 2.5, 2.5)
             p.fillPath(path, QColor(c))
@@ -174,16 +177,98 @@ class Legend(QWidget):
         p.end()
 
 
+def set_graph_style(settings) -> None:
+    """Load the graph colour style (shared by every heatmap; applied live)."""
+    global STYLE, CUSTOM
+    STYLE = settings.get("heatmap_style") or "theme"
+    if STYLE not in theme.HEATMAP_STYLES:
+        STYLE = "theme"
+    CUSTOM = settings.get("heatmap_color")
+
+
+def levels() -> list[str]:
+    return theme.heatmap_levels(STYLE, CUSTOM)
+
+
+def style_menu(ctx, parent: QWidget) -> QMenu:
+    """Menu of graph colour styles, with a swatch strip per style."""
+    menu = QMenu(parent)
+    group = QActionGroup(menu)
+    for key, name in theme.HEATMAP_STYLES.items():
+        if key == "custom":
+            continue
+        act = QAction(style_icon(theme.heatmap_levels(key, CUSTOM)), name, menu)
+        act.setCheckable(True)
+        act.setChecked(STYLE == key)
+        act.triggered.connect(lambda _=False, k=key: ctx.settings.set("heatmap_style", k))
+        group.addAction(act)
+        menu.addAction(act)
+    menu.addSeparator()
+    custom = QAction(style_icon(theme.heatmap_levels("custom", CUSTOM)), "Custom colour…", menu)
+    custom.setCheckable(True)
+    custom.setChecked(STYLE == "custom")
+    group.addAction(custom)
+    custom.triggered.connect(lambda: pick_custom_color(ctx, parent))
+    menu.addAction(custom)
+    return menu
+
+
+def pick_custom_color(ctx, parent: QWidget) -> bool:
+    dialog = QColorDialog(QColor(CUSTOM if theme.valid_hex(CUSTOM) else theme.ACCENT), parent.window())
+    dialog.setWindowTitle("Graph colour")
+    dialog.setOption(QColorDialog.ColorDialogOption.DontUseNativeDialog, True)
+    if not dialog.exec() or not dialog.selectedColor().isValid():
+        return False
+    ctx.settings.set("heatmap_color", dialog.selectedColor().name().upper())
+    ctx.settings.set("heatmap_style", "custom")
+    return True
+
+
+def style_icon(colors: list[str], w: int = 58, h: int = 12) -> QIcon:
+    """A small strip of the five graph colours."""
+    pm = QPixmap(w * 2, h * 2)
+    pm.fill(Qt.GlobalColor.transparent)
+    p = QPainter(pm)
+    p.setRenderHint(QPainter.RenderHint.Antialiasing)
+    p.setPen(Qt.PenStyle.NoPen)
+    for i, c in enumerate(colors):
+        p.setBrush(QColor(c))
+        p.drawRoundedRect(QRectF(i * 24, 0, 20, 20), 4, 4)
+    p.end()
+    pm.setDevicePixelRatio(2)
+    return QIcon(pm)
+
+
+STYLE = "theme"
+CUSTOM: str | None = None
+
+
 class ActivityCard(Card):
     """Heatmap card. ``metric`` fixes the view; ``selectable`` shows the Combined/Focus/Goals switch."""
 
     def __init__(self, ctx, hub: Hub, metric: str = "combined", selectable: bool = True,
                  title: str = "Activity", goal_editor: bool = False, parent: QWidget | None = None) -> None:
+        set_graph_style(ctx.settings)
         self.switch = SegmentBar(METRICS, metric) if selectable else None
         self.goal_spin: QSpinBox | None = None
-        accessory: QWidget | None = self.switch
+        main: QWidget | None = self.switch
         if goal_editor and not selectable:
-            accessory = self._build_goal_editor(ctx)
+            main = self._build_goal_editor(ctx)
+        accessory = QWidget()
+        acc = QHBoxLayout(accessory)
+        acc.setContentsMargins(0, 0, 0, 0)
+        acc.setSpacing(8)
+        if main is not None:
+            acc.addWidget(main)
+        self.style_btn = QToolButton()
+        self.style_btn.setObjectName("iconButton")
+        self.style_btn.setIcon(icons.icon("palette", theme.TEXT_2, theme.TEXT, 16))
+        self.style_btn.setIconSize(QSize(16, 16))
+        self.style_btn.setToolTip("Graph colours")
+        self.style_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.style_btn.setPopupMode(QToolButton.ToolButtonPopupMode.InstantPopup)
+        self.style_btn.clicked.connect(self._open_style_menu)
+        acc.addWidget(self.style_btn)
         super().__init__(title, accessory, parent=parent)
         self.ctx = ctx
         self.metric_key = metric
@@ -196,7 +281,8 @@ class ActivityCard(Card):
         foot = QHBoxLayout()
         self.stats = label("", "muted", wrap=True)
         foot.addWidget(self.stats, 1)
-        foot.addWidget(Legend())
+        self.legend = Legend()
+        foot.addWidget(self.legend)
         self.body.addLayout(foot)
         self.detail = label("", "body", wrap=True)
         self.detail.hide()
@@ -228,7 +314,16 @@ class ActivityCard(Card):
         self.goal_spin = spin
         return box
 
+    def _open_style_menu(self) -> None:
+        menu = style_menu(self.ctx, self)
+        menu.exec(self.style_btn.mapToGlobal(QPoint(0, self.style_btn.height())))
+
     def _on_setting(self, key: str, value) -> None:
+        if key in ("heatmap_style", "heatmap_color"):
+            set_graph_style(self.ctx.settings)  # live: just repaint
+            self.graph.update()
+            self.legend.update()
+            return
         if key != "daily_focus_target_minutes":
             return
         if self.goal_spin is not None and self.goal_spin.value() != int(value):

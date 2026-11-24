@@ -124,6 +124,8 @@ def main(out_dir: str) -> None:
     ctx.settings.set("onboarded", True)
     ctx.first_run = False
     seed(ctx)
+    if os.environ.get("OBS_GRAPH"):
+        ctx.settings.set("heatmap_style", os.environ["OBS_GRAPH"])
     hub = Hub(ctx)
     win = MainWindow(ctx, hub)
     win.resize(1360, 860)

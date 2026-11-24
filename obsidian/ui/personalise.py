@@ -256,6 +256,27 @@ class PersonaliseCard(Card):
         self.body.addWidget(self.preview)
         self.body.addWidget(divider())
 
+        # graph colours (independent of the theme; applied instantly) -----------------
+        self.body.addWidget(label("GRAPH COLOURS", "cardTitle"))
+        self.body.addWidget(label("Colours of the Focus and Objectives contribution graphs. Applies instantly.",
+                                  "muted", wrap=True))
+        ggrid = QGridLayout()
+        ggrid.setSpacing(8)
+        self.graph_buttons: dict[str, QPushButton] = {}
+        for i, (key, name) in enumerate(theme.HEATMAP_STYLES.items()):
+            b = QPushButton(f"  {name}")
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setIconSize(QSize(58, 12))
+            b.clicked.connect(lambda _=False, k=key: self._pick_graph_style(k))
+            self.graph_buttons[key] = b
+            ggrid.addWidget(b, i // 2, i % 2)
+        self.graph_grid = ggrid
+        self.body.addLayout(ggrid)
+        ctx.settings.changed.connect(self._on_graph_setting)
+        self._render_graph_buttons()
+        self.body.addWidget(divider())
+
         # apply ----------------------------------------------------------------
         arow = QHBoxLayout()
         self.status = label("", "muted", wrap=True)
@@ -263,7 +284,7 @@ class PersonaliseCard(Card):
         reset = button("Reset all", "ghost")
         reset.clicked.connect(self._reset_all)
         arow.addWidget(reset)
-        self.apply_btn = button("Apply & restart", "primary", "refresh")
+        self.apply_btn = button("Apply && restart", "primary", "refresh")  # && = a literal "&" in Qt
         self.apply_btn.clicked.connect(self.apply)
         arow.addWidget(self.apply_btn)
         self.body.addLayout(arow)
@@ -274,6 +295,26 @@ class PersonaliseCard(Card):
         for i, sw in enumerate(self.swatches.values()):
             self.swatch_grid.removeWidget(sw)
             self.swatch_grid.addWidget(sw, i // columns, i % columns)
+
+    # ---- graph colours ------------------------------------------------------------
+    def _pick_graph_style(self, key: str) -> None:
+        from obsidian.ui import activity
+        if key == "custom":
+            if not activity.pick_custom_color(self.ctx, self):
+                self._render_graph_buttons()  # cancelled: restore the checked state
+            return
+        self.ctx.settings.set("heatmap_style", key)
+
+    def _on_graph_setting(self, key: str, _value) -> None:
+        if key in ("heatmap_style", "heatmap_color"):
+            self._render_graph_buttons()
+
+    def _render_graph_buttons(self) -> None:
+        from obsidian.ui import activity
+        activity.set_graph_style(self.ctx.settings)
+        for key, b in self.graph_buttons.items():
+            b.setIcon(activity.style_icon(theme.heatmap_levels(key, activity.CUSTOM)))
+            b.setChecked(key == activity.STYLE)
 
     # ---- state ------------------------------------------------------------------
     def pending_palette(self) -> dict:
