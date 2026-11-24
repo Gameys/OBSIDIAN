@@ -14,6 +14,7 @@ from obsidian.ui.activity import ActivityCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import GoalRow, relative_day
 from obsidian.ui.widgets import (
+    ResponsiveGrid,
     BarChart, Card, EmptyState, PageHeader, ProgressRing, StatTile, button, clear_layout, label, scroll_page,
 )
 
@@ -25,14 +26,11 @@ class GoalsPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
         self.header = PageHeader("Goals", "Set daily objectives and track how consistently you hit them.")
         lay.addWidget(self.header)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(18)
-        grid.setColumnStretch(0, 3)
-        grid.setColumnStretch(1, 2)
+        self.grid = grid = ResponsiveGrid()
         lay.addLayout(grid)
 
         # Today's objectives
@@ -57,7 +55,7 @@ class GoalsPage(Page):
         self.carry_btn.clicked.connect(self._carry)
         self.today_card.body.addWidget(self.carry_btn, 0, Qt.AlignmentFlag.AlignLeft)
         self.today_card.body.addStretch(1)
-        grid.addWidget(self.today_card, 0, 0, 2, 1)
+        grid.add("today", self.today_card)
 
         # Today ring
         self.ring_card = Card("Completion today")
@@ -75,7 +73,7 @@ class GoalsPage(Page):
         rcol.addStretch(1)
         rrow.addLayout(rcol, 1)
         self.ring_card.body.addLayout(rrow)
-        grid.addWidget(self.ring_card, 0, 1)
+        grid.add("ring", self.ring_card)
 
         tiles = QHBoxLayout()
         tiles.setSpacing(18)
@@ -86,7 +84,10 @@ class GoalsPage(Page):
         tw = QWidget()
         tw.setLayout(tiles)
         tiles.setContentsMargins(0, 0, 0, 0)
-        grid.addWidget(tw, 1, 1)
+        grid.add("tiles", tw)
+        grid.define("wide", 2, [("today", 0, 0, 2, 1), ("ring", 0, 1, 1, 1), ("tiles", 1, 1, 1, 1)])
+        grid.define("compact", 1, [("today", 0, 0, 1, 1), ("ring", 1, 0, 1, 1), ("tiles", 2, 0, 1, 1)])
+        grid.apply("wide")
 
         # Year heatmap
         self.activity = ActivityCard(ctx, hub, "goals", False, "Objectives · last 12 months")
@@ -107,6 +108,14 @@ class GoalsPage(Page):
         lay.addStretch(1)
         hub.goals_changed.connect(self.mark_dirty)
         hub.day_changed.connect(self.mark_dirty)
+
+    def apply_mode(self, mode: str) -> None:
+        self.grid.apply(mode)
+        compact = mode == "compact"
+        self.chart_card.setVisible(not compact)
+        self.hist_card.setVisible(not compact)
+        tiles = self.t_streak.parentWidget().layout()  # the two stat tiles: side by side, or stacked
+        tiles.setDirection(tiles.Direction.TopToBottom if compact else tiles.Direction.LeftToRight)
 
     def _add(self) -> None:
         try:

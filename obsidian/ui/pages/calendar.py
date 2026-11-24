@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from obsidian.core.timeutil import local_today
 from obsidian.ui import theme
@@ -24,6 +24,7 @@ class CalendarPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
 
         self.header = PageHeader("Calendar", "Your schedule, synced every five minutes and available offline.")
         self.status = label("", "statusPill")
@@ -33,7 +34,7 @@ class CalendarPage(Page):
         self.header.right.addWidget(self.sync_btn)
         lay.addWidget(self.header)
 
-        row = QHBoxLayout()
+        self.row = row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         row.setSpacing(18)
         lay.addLayout(row, 1)
 
@@ -63,6 +64,7 @@ class CalendarPage(Page):
         side.setContentsMargins(0, 0, 0, 0)
         sw.setMinimumWidth(300)
         sw.setMaximumWidth(380)
+        self.side = sw
         row.addWidget(sw, 0, Qt.AlignmentFlag.AlignTop)
         lay.addStretch(1)
 
@@ -71,12 +73,22 @@ class CalendarPage(Page):
         hub.sync.status_changed.connect(self._status)
         self._status(hub.sync.state, hub.sync.text)
 
+    def apply_mode(self, mode: str) -> None:
+        compact = mode == "compact"
+        self.row.setDirection(QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight)
+        self.side.setMinimumWidth(0 if compact else 300)
+        self.side.setMaximumWidth(16777215 if compact else 380)
+        self.compact = compact
+        self.range.set_labels({"7": "7d", "14": "14d", "30": "30d"} if compact
+                              else {"7": "7 days", "14": "14 days", "30": "30 days"})
+        self._status(self.hub.sync.state, self.hub.sync.text)
+
     def _status(self, state: str, text: str) -> None:
         color = {"ok": theme.SUCCESS, "syncing": theme.ACCENT, "offline": theme.WARNING, "auth": theme.DANGER,
                  "error": theme.DANGER}.get(state, theme.TEXT_3)
         self.status.setText(f"● {text}" if text else "")
         self.status.setStyleSheet(f"color: {color};")
-        self.status.setVisible(bool(text))
+        self.status.setVisible(bool(text) and not getattr(self, "compact", False))
         self.sync_btn.setEnabled(state != "syncing")
 
     def _toggle(self, source: str, cal_id: str, on: bool) -> None:

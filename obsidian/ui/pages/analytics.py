@@ -4,7 +4,7 @@ from __future__ import annotations
 from datetime import timedelta
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QGridLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from obsidian.core.timeutil import format_hours, local_today
 from obsidian.ui.activity import ActivityCard
@@ -24,13 +24,14 @@ class AnalyticsPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
         self.header = PageHeader("Analytics", "How your focus and output trend over time.")
         self.span = SegmentBar([("7", "7 days"), ("14", "14 days"), ("30", "30 days")], "14")
         self.span.changed.connect(lambda _k: self.refresh())
         self.header.right.addWidget(self.span)
         lay.addWidget(self.header)
 
-        tiles = QGridLayout()
+        self.tiles = tiles = QGridLayout()
         tiles.setHorizontalSpacing(18)
         tiles.setVerticalSpacing(18)
         self.t_today = StatTile("Focus today", "focus")
@@ -39,8 +40,8 @@ class AnalyticsPage(Page):
         self.t_avg = StatTile("Avg session", "analytics")
         self.t_rate = StatTile("Completion rate", "check")
         self.t_streak = StatTile("Focus streak", "flame")
-        for i, t in enumerate((self.t_today, self.t_week, self.t_tasks, self.t_avg, self.t_rate, self.t_streak)):
-            tiles.addWidget(t, i // 3, i % 3)
+        self.tile_widgets = (self.t_today, self.t_week, self.t_tasks, self.t_avg, self.t_rate, self.t_streak)
+        self._place_tiles(3)
         lay.addLayout(tiles)
 
         self.activity = ActivityCard(ctx, hub, "combined", True, "Activity · focus & objectives")
@@ -53,7 +54,7 @@ class AnalyticsPage(Page):
         self.focus_card.body.addWidget(self.focus_note)
         lay.addWidget(self.focus_card)
 
-        row = QHBoxLayout()
+        self.row = row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         row.setSpacing(18)
         self.week_card = Card("Weekly focus hours · last 8 weeks")
         self.week_chart = BarChart(_hours, 180)
@@ -74,6 +75,24 @@ class AnalyticsPage(Page):
 
         for sig in (hub.tasks_changed, hub.goals_changed, hub.focus_sessions_changed, hub.day_changed):
             sig.connect(self.mark_dirty)
+
+    def _place_tiles(self, columns: int) -> None:
+        for t in self.tile_widgets:
+            self.tiles.removeWidget(t)
+        for i, t in enumerate(self.tile_widgets):
+            self.tiles.addWidget(t, i // columns, i % columns)
+        for c in range(3):
+            self.tiles.setColumnStretch(c, 1 if c < columns else 0)
+
+    def apply_mode(self, mode: str) -> None:
+        compact = mode == "compact"
+        self._place_tiles(2 if compact else 3)
+        self.row.setDirection(QBoxLayout.Direction.TopToBottom if compact else QBoxLayout.Direction.LeftToRight)
+        self.hist_card.setVisible(not compact)
+        self.focus_note.setVisible(not compact)
+        self.span.set_labels({"7": "7d", "14": "14d", "30": "30d"} if compact
+                             else {"7": "7 days", "14": "14 days", "30": "30 days"})
+        self.activity.switch.set_labels({"combined": "All" if compact else "Combined"})
 
     @staticmethod
     def _labels(days, every: int) -> list[str]:

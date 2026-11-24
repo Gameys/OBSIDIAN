@@ -13,7 +13,8 @@ from obsidian.ui import theme
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import EventRow, TaskRow, TaskDialog, relative_day
 from obsidian.ui.widgets import (
-    Card, EmptyState, PageHeader, ProgressRing, RoundCheck, StatTile, button, clear_layout, label, scroll_page,
+    Card, EmptyState, PageHeader, ProgressRing, ResponsiveGrid, RoundCheck, StatTile, button, clear_layout, label,
+    scroll_page,
 )
 
 
@@ -42,11 +43,8 @@ class DashboardPage(Page):
         self.header.right.addWidget(add)
         lay.addWidget(self.header)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(18)
-        for col, stretch in enumerate((1, 1, 1, 1)):
-            grid.setColumnStretch(col, stretch)
+        self.scroll_layout = lay
+        self.grid = grid = ResponsiveGrid()
         lay.addLayout(grid)
 
         # Clock -----------------------------------------------------------
@@ -85,7 +83,7 @@ class DashboardPage(Page):
         dcol.addWidget(self.week_lbl)
         crow.addLayout(dcol)
         self.clock_card.body.addLayout(crow)
-        grid.addWidget(self.clock_card, 0, 0, 1, 3)
+        grid.add("clock", self.clock_card)
 
         # Next event ----------------------------------------------------------
         self.next_card = Card("Next event")
@@ -100,7 +98,7 @@ class DashboardPage(Page):
         self.next_connect = button("Connect calendar", "", "calendar")
         self.next_connect.clicked.connect(lambda: hub.navigate("settings"))
         self.next_card.body.addWidget(self.next_connect, 0, Qt.AlignmentFlag.AlignLeft)
-        grid.addWidget(self.next_card, 0, 3)
+        grid.add("next", self.next_card)
 
         # Primary objective ---------------------------------------------------
         manage = button("All objectives", "ghost", "arrow-right")
@@ -121,7 +119,7 @@ class DashboardPage(Page):
         self.obj_card.body.addLayout(orow)
         self.obj_sub = label("", "muted")
         self.obj_card.body.addWidget(self.obj_sub)
-        grid.addWidget(self.obj_card, 1, 0, 1, 2)
+        grid.add("obj", self.obj_card)
 
         # Daily progress -----------------------------------------------------------
         self.prog_card = Card("Daily progress")
@@ -148,7 +146,7 @@ class DashboardPage(Page):
             self.bars[key] = (n, v, bar)
         prow.addLayout(bars, 1)
         self.prog_card.body.addLayout(prow)
-        grid.addWidget(self.prog_card, 1, 2, 1, 2)
+        grid.add("prog", self.prog_card)
 
         # Stat tiles -----------------------------------------------------------
         self.t_focus = StatTile("Focus today", "focus")
@@ -156,7 +154,7 @@ class DashboardPage(Page):
         self.t_open = StatTile("Outstanding", "list")
         self.t_streak = StatTile("Focus streak", "flame")
         for i, t in enumerate((self.t_focus, self.t_done, self.t_open, self.t_streak)):
-            grid.addWidget(t, 2, i)
+            grid.add(f"t{i}", t)
 
         # Upcoming + tasks -------------------------------------------------------
         cal_btn = button("Calendar", "ghost", "arrow-right")
@@ -166,7 +164,7 @@ class DashboardPage(Page):
         self.up_list.setSpacing(2)
         self.up_card.body.addLayout(self.up_list)
         self.up_card.body.addStretch(1)
-        grid.addWidget(self.up_card, 3, 0, 1, 2)
+        grid.add("up", self.up_card)
 
         all_btn = button("All tasks", "ghost", "arrow-right")
         all_btn.clicked.connect(lambda: hub.navigate("tasks"))
@@ -180,7 +178,20 @@ class DashboardPage(Page):
         self.task_list.setSpacing(2)
         self.task_card.body.addLayout(self.task_list)
         self.task_card.body.addStretch(1)
-        grid.addWidget(self.task_card, 3, 2, 1, 2)
+        grid.add("tasks", self.task_card)
+        grid.define("wide", 4, [("clock", 0, 0, 1, 3), ("next", 0, 3, 1, 1), ("obj", 1, 0, 1, 2),
+                                ("prog", 1, 2, 1, 2), ("t0", 2, 0, 1, 1), ("t1", 2, 1, 1, 1),
+                                ("t2", 2, 2, 1, 1), ("t3", 2, 3, 1, 1), ("up", 3, 0, 1, 2),
+                                ("tasks", 3, 2, 1, 2)])
+        grid.define("medium", 2, [("clock", 0, 0, 1, 2), ("next", 1, 0, 1, 1), ("prog", 1, 1, 1, 1),
+                                  ("obj", 2, 0, 1, 2), ("t0", 3, 0, 1, 1), ("t1", 3, 1, 1, 1),
+                                  ("t2", 4, 0, 1, 1), ("t3", 4, 1, 1, 1), ("up", 5, 0, 1, 1),
+                                  ("tasks", 5, 1, 1, 1)])
+        # compact: essentials only, no stat tiles
+        grid.define("compact", 1, [("clock", 0, 0, 1, 1), ("next", 1, 0, 1, 1), ("obj", 2, 0, 1, 1),
+                                   ("prog", 3, 0, 1, 1), ("tasks", 4, 0, 1, 1), ("up", 5, 0, 1, 1)])
+        grid.apply("wide")
+        self.mode = "wide"
         lay.addStretch(1)
 
         # Live updates ---------------------------------------------------------
@@ -194,6 +205,20 @@ class DashboardPage(Page):
         hub.settings_changed.connect(lambda k, v: self.mark_dirty() if k.startswith("daily_") else None)
         hub.sync.status_changed.connect(lambda *_: self.mark_dirty())
         self._tick()
+
+    def apply_mode(self, mode: str) -> None:
+        self.mode = mode
+        self.grid.apply(mode)
+        compact = mode == "compact"
+        self.time_lbl.setFont(theme.font(48 if compact else 68, QFont.Weight.Light, -1.8 if compact else -2.5))
+        self.sec_lbl.setFont(theme.font(16 if compact else 22, QFont.Weight.Light))
+        self.weekday_lbl.setFont(theme.font(16 if compact else 20, QFont.Weight.DemiBold, -0.2))
+        self.week_lbl.setVisible(not compact)
+        self.greet.setVisible(not compact)
+        self.obj_edit.setFont(theme.font(15 if compact else 19, QFont.Weight.Medium, -0.2))
+        self.obj_sub.setVisible(not compact)
+        margin = 16 if compact else 26
+        self.clock_card.outer.setContentsMargins(margin, margin - 4, margin, margin - 4)
 
     # ---- actions ------------------------------------------------------------
     def _save_objective(self) -> None:
@@ -279,7 +304,7 @@ class DashboardPage(Page):
 
     def _render_events(self) -> None:
         clear_layout(self.up_list)
-        events = self.ctx.calendar.upcoming(days=7, limit=7)
+        events = self.ctx.calendar.upcoming(days=7, limit=4 if self.mode == "compact" else 7)
         if not events:
             msg = ("Your next seven days are clear." if self.hub.sync.any_connected()
                    else "Connect a calendar in Settings to see appointments here.")
@@ -341,12 +366,12 @@ class DashboardPage(Page):
         open_tasks = ctx.tasks.outstanding()
         relevant = [t for t in open_tasks if t.due_date and t.due_date <= today]
         others = [t for t in open_tasks if t not in relevant]
-        shown = (relevant + others)[:6]
+        shown = (relevant + others)[:4 if self.mode == "compact" else 6]
         if not shown:
             self.task_list.addWidget(EmptyState("tasks", "All clear", "No outstanding tasks. Add one above."))
         for t in shown:
             self.task_list.addWidget(TaskRow(t, ctx, self.hub, compact=True))
-        done_today = ctx.tasks.completed_on(today)[:3]
+        done_today = ctx.tasks.completed_on(today)[:0 if self.mode == "compact" else 3]
         for t in done_today:
             self.task_list.addWidget(TaskRow(t, ctx, self.hub, compact=True))
         self._render_events()

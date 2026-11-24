@@ -53,6 +53,11 @@ class _Panel(QFrame):
         self.message.hide()
         outer.addWidget(self.message)
 
+    def set_compact(self, compact: bool) -> None:
+        """Stack button rows vertically in narrow windows."""
+        for row in getattr(self, "_rows", []):
+            row.setDirection(row.Direction.TopToBottom if compact else row.Direction.LeftToRight)
+
     def show_message(self, text: str, kind: str = "muted") -> None:
         self.message.setObjectName({"error": "errorText", "success": "successText"}.get(kind, "muted"))
         self.message.style().unpolish(self.message)  # re-apply QSS for the new objectName
@@ -96,6 +101,8 @@ class GooglePanel(_Panel):
         for b in (self.console_btn, self.import_btn, self.remove_client_btn, self.copy_btn):
             row.addWidget(b)
         row.addStretch(1)
+        self.button_row = row
+        self._rows = [row]
         row.addWidget(self.disconnect_btn)
         row.addWidget(self.cancel_btn)
         row.addWidget(self.connect_btn)
@@ -250,6 +257,7 @@ class ICloudPanel(_Panel):
         self.disconnect_btn.clicked.connect(self._disconnect)
         row.addWidget(self.disconnect_btn)
         self.content.addLayout(row)
+        self._rows = [form, row]
         self.refresh()
 
     def refresh(self) -> None:

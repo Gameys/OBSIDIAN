@@ -5,7 +5,9 @@ import logging
 
 from PySide6.QtCore import Qt, Signal
 from PySide6.QtGui import QFont
-from PySide6.QtWidgets import QHBoxLayout, QLabel, QLineEdit, QSpinBox, QStackedWidget, QVBoxLayout, QWidget
+from PySide6.QtWidgets import (
+    QHBoxLayout, QLabel, QLineEdit, QSizePolicy, QSpinBox, QStackedWidget, QVBoxLayout, QWidget,
+)
 
 from obsidian.context import AppContext
 from obsidian.core.validation import ValidationError
@@ -27,12 +29,14 @@ class OnboardingView(QWidget):
         self.ctx = ctx
         self.hub = hub
         outer = QVBoxLayout(self)
-        outer.setContentsMargins(0, 36, 0, 36)
+        outer.setContentsMargins(16, 24, 16, 24)
         center = QHBoxLayout()
         outer.addLayout(center, 1)
         center.addStretch(1)
         self.column = QWidget()
-        self.column.setFixedWidth(640)
+        self.column.setMaximumWidth(640)  # shrinks with the window, down to the minimum size
+        self.column.setMinimumWidth(340)
+        self.column.setSizePolicy(QSizePolicy.Policy.Expanding, QSizePolicy.Policy.Preferred)
         col = QVBoxLayout(self.column)
         col.setContentsMargins(0, 0, 0, 0)
         col.setSpacing(18)

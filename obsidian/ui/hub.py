@@ -18,6 +18,7 @@ class Hub(QObject):
     settings_changed = Signal(str, object)
     day_changed = Signal()
     update_available = Signal(str)  # path of a pending build, or "" when none
+    mode = "wide"  # responsive layout: wide | medium | compact (set by the main window)
 
     def __init__(self, ctx: AppContext, parent: QObject | None = None) -> None:
         super().__init__(parent)
@@ -50,6 +51,26 @@ class Page(QWidget):
         self._dirty = True
 
     def refresh(self) -> None:  # override
+        pass
+
+    def set_mode(self, mode: str) -> None:
+        """Apply a responsive layout mode. Pages override ``apply_mode`` for their own reflow."""
+        scroll = getattr(self, "scroll_layout", None)
+        if scroll is not None:
+            scroll.setContentsMargins(*({"compact": (16, 16, 16, 20), "medium": (24, 22, 24, 28)}
+                                        .get(mode, (36, 30, 36, 36))))
+            scroll.setSpacing(12 if mode == "compact" else 18)
+        header = getattr(self, "header", None)
+        if header is not None:
+            header.subtitle.setVisible(mode != "compact")
+            header.title.setStyleSheet("font-size: 20px;" if mode == "compact" else "")
+        self.apply_mode(mode)
+        if self.isVisible():
+            self.refresh()
+        else:
+            self._dirty = True
+
+    def apply_mode(self, mode: str) -> None:  # override
         pass
 
     def mark_dirty(self, *_args) -> None:

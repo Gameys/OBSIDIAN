@@ -8,7 +8,7 @@ from PySide6.QtCore import (
 )
 from PySide6.QtGui import QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
-    QAbstractButton, QFrame, QGraphicsOpacityEffect, QHBoxLayout, QLabel, QPushButton, QScrollArea,
+    QAbstractButton, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
 )
 
@@ -79,15 +79,61 @@ class Card(QFrame):
             header = QHBoxLayout()
             header.setSpacing(8)
             if title:
-                self.title_label = label(title.upper(), "cardTitle")
-                header.addWidget(self.title_label)
-            header.addStretch(1)
+                self.title_label = label(title.upper(), "cardTitle", wrap=True)  # wraps in narrow windows
+                header.addWidget(self.title_label, 1)
+            if not title:
+                header.addStretch(1)
             if accessory:
-                header.addWidget(accessory)
+                header.addWidget(accessory, 0, Qt.AlignmentFlag.AlignTop)
             self.outer.addLayout(header)
         self.body = QVBoxLayout()
         self.body.setSpacing(spacing)
         self.outer.addLayout(self.body)
+
+
+class ResponsiveGrid(QGridLayout):
+    """Grid whose children are re-placed (or hidden) per layout mode.
+
+    ``define(mode, columns, [(name, row, col, row_span, col_span), ...])``; anything not placed in
+    a mode is hidden in that mode.
+    """
+
+    def __init__(self, spacing: int = 18) -> None:
+        super().__init__()
+        self.setHorizontalSpacing(spacing)
+        self.setVerticalSpacing(spacing)
+        self.items: dict[str, QWidget] = {}
+        self.modes: dict[str, tuple[int, list[tuple[str, int, int, int, int]]]] = {}
+        self.current = ""
+
+    def add(self, name: str, widget: QWidget) -> QWidget:
+        self.items[name] = widget
+        return widget
+
+    def define(self, mode: str, columns: int, placements: list[tuple[str, int, int, int, int]]) -> None:
+        self.modes[mode] = (columns, placements)
+
+    def apply(self, mode: str) -> None:
+        if mode not in self.modes:
+            mode = "wide" if "wide" in self.modes else next(iter(self.modes))
+        if mode == self.current:
+            return
+        self.current = mode
+        columns, placements = self.modes[mode]
+        for w in self.items.values():
+            self.removeWidget(w)
+        placed = set()
+        for name, row, col, rs, cs in placements:
+            w = self.items[name]
+            self.addWidget(w, row, col, rs, cs)
+            w.show()
+            placed.add(name)
+        for name, w in self.items.items():
+            if name not in placed:
+                w.hide()
+        for i in range(8):
+            self.setColumnStretch(i, 1 if i < columns else 0)
+            self.setRowStretch(i, 0)
 
 
 class PageHeader(QWidget):
@@ -130,11 +176,10 @@ class StatTile(Card):
         ic.setPixmap(icons.pixmap(icon_name, 16, theme.ACCENT))
         head.addWidget(ic)
         head.addSpacing(4)
-        head.addWidget(label(title.upper(), "cardTitle"))
-        head.addStretch(1)
+        head.addWidget(label(title.upper(), "cardTitle", wrap=True), 1)
         self.body.addLayout(head)
         self.value = label("—", "statValue")
-        self.caption = label("", "statCaption")
+        self.caption = label("", "statCaption", wrap=True)
         self.body.addSpacing(4)
         self.body.addWidget(self.value)
         self.body.addWidget(self.caption)
@@ -373,19 +418,25 @@ class ToggleSwitch(QAbstractButton):
 class SettingRow(QWidget):
     """Label + description on the left, a control on the right."""
 
+    def set_stacked(self, stacked: bool) -> None:
+        """Compact layout: put the control under the text instead of beside it."""
+        self.row.setDirection(QHBoxLayout.Direction.TopToBottom if stacked else QHBoxLayout.Direction.LeftToRight)
+        self.row.setSpacing(6 if stacked else 16)
+
     def __init__(self, title: str, description: str, control: QWidget, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         lay = QHBoxLayout(self)
+        self.row = lay
         lay.setContentsMargins(0, 6, 0, 6)
         text = QVBoxLayout()
         text.setSpacing(2)
-        text.addWidget(label(title, "body"))
+        text.addWidget(label(title, "body", wrap=True))
         self.description_label = label(description, "muted", wrap=True)
         self.description_label.setVisible(bool(description))
         text.addWidget(self.description_label)
+        lay.setSpacing(16)
         lay.addLayout(text, 1)
-        lay.addSpacing(16)
-        lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter)
+        lay.addWidget(control, 0, Qt.AlignmentFlag.AlignVCenter | Qt.AlignmentFlag.AlignLeft)
 
 
 class SegmentBar(QFrame):
@@ -410,6 +461,11 @@ class SegmentBar(QFrame):
             self.buttons[key] = b
         self.current = current or options[0][0]
         self.buttons[self.current].setChecked(True)
+
+    def set_labels(self, labels: dict[str, str]) -> None:
+        for key, text in labels.items():
+            if key in self.buttons:
+                self.buttons[key].setText(text)
 
     def select(self, key: str, emit: bool = True) -> None:
         for k, b in self.buttons.items():

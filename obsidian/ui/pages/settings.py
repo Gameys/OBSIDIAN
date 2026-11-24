@@ -5,7 +5,7 @@ import os
 from pathlib import Path
 
 from PySide6.QtCore import Qt
-from PySide6.QtWidgets import QFileDialog, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QBoxLayout, QFileDialog, QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
 
 from obsidian import __version__
 from obsidian.config import data_dir, is_frozen
@@ -24,9 +24,10 @@ class SettingsPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
         lay.addWidget(PageHeader("Settings", "Preferences are saved automatically."))
 
-        row = QHBoxLayout()
+        self.row = row = QBoxLayout(QBoxLayout.Direction.LeftToRight)
         row.setSpacing(18)
         left = QVBoxLayout()
         left.setSpacing(18)
@@ -151,6 +152,15 @@ class SettingsPage(Page):
         right.addStretch(1)
 
         hub.settings_changed.connect(self._on_setting)
+
+    def apply_mode(self, mode: str) -> None:
+        self.row.setDirection(QBoxLayout.Direction.LeftToRight if mode == "wide"
+                              else QBoxLayout.Direction.TopToBottom)
+        compact = mode == "compact"
+        for row in self.findChildren(SettingRow):
+            row.set_stacked(compact)
+        self.google.set_compact(compact)
+        self.icloud.set_compact(compact)
 
     def _set(self, key: str, value) -> None:
         try:

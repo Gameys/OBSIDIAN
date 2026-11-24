@@ -21,6 +21,7 @@ class TasksPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
 
         self.header = PageHeader("Tasks", "")
         new = button("New task", "primary", "plus")
@@ -84,6 +85,15 @@ class TasksPage(Page):
         lay.addStretch(1)
         hub.tasks_changed.connect(self.mark_dirty)
         hub.day_changed.connect(self.mark_dirty)
+
+    def apply_mode(self, mode: str) -> None:
+        compact = mode == "compact"
+        self.priority.setVisible(not compact)  # compact quick-add: title + Add (details via New task)
+        self.due_mode.setVisible(not compact)
+        self.due.setVisible(not compact and self.due_mode.currentData() == "pick")
+        self.search.setVisible(not compact)
+        if compact:
+            self.search.clear()
 
     def new_task(self) -> None:
         TaskDialog(self.ctx, self.window()).exec()

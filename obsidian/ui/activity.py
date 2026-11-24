@@ -65,8 +65,16 @@ class ContributionGraph(QWidget):
     def sizeHint(self) -> QSize:
         return QSize(LEFT + 53 * (MAX_CELL + GAP), self.height())
 
+    def _visible(self) -> list[DayActivity]:
+        """The most recent whole weeks that fit the current width (all 53 when there's room)."""
+        weeks_total = (len(self.days) + 6) // 7
+        fit = max(1, int((self.width() - LEFT - 2) // (MIN_CELL + GAP)))
+        if weeks_total <= fit:
+            return self.days
+        return self.days[(weeks_total - fit) * 7:]  # days start on a Monday, so this stays aligned
+
     def _layout(self) -> float:
-        weeks = max(1, (len(self.days) + 6) // 7)
+        weeks = max(1, (len(self._visible()) + 6) // 7)
         cell = (self.width() - LEFT - 2) / weeks - GAP
         return max(MIN_CELL, min(MAX_CELL, cell))
 
@@ -79,7 +87,8 @@ class ContributionGraph(QWidget):
         cell = self._layout()
         step = cell + GAP
         radius = max(2.0, cell * 0.22)
-        first = self.days[0].day
+        days = self._visible()
+        first = days[0].day
         self._cells.clear()
         p.setFont(theme.font(10, QFont.Weight.Medium))
         # weekday labels (Mon / Wed / Fri)
@@ -90,7 +99,7 @@ class ContributionGraph(QWidget):
         # month labels: above the first week of each month, skipping labels that would collide
         p.setPen(QColor(theme.TEXT_3))
         last_month, last_col = None, -10
-        for d in self.days[::7]:  # Mondays
+        for d in days[::7]:  # Mondays
             col = (d.day - first).days // 7
             month_start = d.day + timedelta(days=6)  # the week's Sunday decides which month it shows
             if month_start.month != last_month:
@@ -99,7 +108,7 @@ class ContributionGraph(QWidget):
                     p.drawText(QRectF(LEFT + col * step, 0, 40, TOP - 4),
                                Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignBottom, month_start.strftime("%b"))
                     last_col = col
-        for d in self.days:
+        for d in days:
             idx = (d.day - first).days
             col, row = idx // 7, d.day.weekday()
             x, y = LEFT + col * step, TOP + row * step
@@ -182,7 +191,7 @@ class ActivityCard(Card):
         self.graph.day_clicked.connect(self._show_day)
         self.body.addWidget(self.graph)
         foot = QHBoxLayout()
-        self.stats = label("", "muted")
+        self.stats = label("", "muted", wrap=True)
         foot.addWidget(self.stats, 1)
         foot.addWidget(Legend())
         self.body.addLayout(foot)

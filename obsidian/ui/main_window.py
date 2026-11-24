@@ -60,8 +60,9 @@ class MainWindow(QMainWindow):
         self._quitting = False
         self.setWindowTitle(APP_NAME)
         self.setWindowIcon(app_icon())
-        self.setMinimumSize(1120, 720)
+        self.setMinimumSize(400, 480)
         self.resize(1360, 860)
+        self.rail = False  # sidebar collapsed to icons
 
         self.root = QStackedWidget()
         self.root.setObjectName("root")
@@ -140,6 +141,7 @@ class MainWindow(QMainWindow):
         self._geometry_timer.setSingleShot(True)
         self._geometry_timer.timeout.connect(self._save_geometry)
         self._restore_geometry()
+        self.apply_layout_mode(self.mode_for_width(self.width()), force=True)
         if ctx.settings.get("always_on_top"):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
@@ -149,20 +151,26 @@ class MainWindow(QMainWindow):
         side.setObjectName("sidebar")
         side.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
         side.setFixedWidth(236)
+        self.side = side
         lay = QVBoxLayout(side)
         lay.setContentsMargins(16, 26, 16, 18)
         lay.setSpacing(4)
+        self.side_lay = lay
         brand = QHBoxLayout()
         brand.setContentsMargins(8, 0, 0, 0)
+        self.brand = brand
         logo = QLabel()
         logo.setPixmap(icons.pixmap("logo", 26, theme.SILVER, 1.4))
+        logo.setToolTip(APP_NAME)
         brand.addWidget(logo)
         brand.addSpacing(8)
-        words = QVBoxLayout()
+        self.brand_words = QWidget()
+        words = QVBoxLayout(self.brand_words)
+        words.setContentsMargins(0, 0, 0, 0)
         words.setSpacing(0)
         words.addWidget(label(APP_NAME, "wordmark"))
         words.addWidget(label("Personal command center", "wordmarkSub"))
-        brand.addLayout(words)
+        brand.addWidget(self.brand_words)
         brand.addStretch(1)
         lay.addLayout(brand)
         lay.addSpacing(28)
@@ -205,10 +213,47 @@ class MainWindow(QMainWindow):
         self.sync_label = label("", "sidebarFooter")
         self.sync_label.setContentsMargins(12, 6, 0, 0)
         lay.addWidget(self.sync_label)
-        ver = label(f"v{__version__}", "sidebarFooter")
+        self.ver_label = ver = label(f"v{__version__}", "sidebarFooter")
         ver.setContentsMargins(12, 2, 0, 0)
         lay.addWidget(ver)
         return side
+
+    # ---- responsive layout --------------------------------------------------------------
+    @staticmethod
+    def mode_for_width(width: int) -> str:
+        if width >= 1180:
+            return "wide"
+        if width >= 860:
+            return "medium"
+        return "compact"
+
+    def apply_layout_mode(self, mode: str, force: bool = False) -> None:
+        if mode == self.hub.mode and not force:
+            return
+        self.hub.mode = mode
+        rail = mode != "wide"
+        self.rail = rail
+        self.side.setFixedWidth(64 if rail else 236)
+        self.side_lay.setContentsMargins(*((10, 20, 10, 14) if rail else (16, 26, 16, 18)))
+        self.brand.setContentsMargins(*((9, 0, 0, 0) if rail else (8, 0, 0, 0)))
+        self.brand_words.setVisible(not rail)
+        for key, title, _icon in NAV:
+            btn = self.nav_buttons[key]
+            btn.setText("" if rail else "  " + title)
+            btn.setStyleSheet("padding: 10px 0px 10px 12px;" if rail else "")
+        self.update_chip.setText("" if rail else "  Update ready · Restart")
+        self.ver_label.setVisible(not rail)
+        self.sync_label.setVisible(not rail and bool(self.sync_label.text()))
+        self._on_focus_tick(self.hub.focus.snapshot())
+        for page in self.page_widgets.values():
+            page.set_mode(mode)
+
+    def resizeEvent(self, event) -> None:  # noqa: D401 — Qt override
+        super().resizeEvent(event)
+        self.apply_layout_mode(self.mode_for_width(self.width()))
+        self._geometry_timer.start(800)
+        if self.toast.isVisible():
+            self.toast.move((self.width() - self.toast.width()) // 2, self.height() - self.toast.height() - 28)
 
     def _build_tray(self) -> None:
         self.tray = QSystemTrayIcon(app_icon(), self)
@@ -401,12 +446,6 @@ class MainWindow(QMainWindow):
         super().moveEvent(event)
         self._geometry_timer.start(800)
 
-    def resizeEvent(self, event) -> None:
-        super().resizeEvent(event)
-        self._geometry_timer.start(800)
-        if self.toast.isVisible():
-            self.toast.move((self.width() - self.toast.width()) // 2, self.height() - self.toast.height() - 28)
-
     def set_always_on_top(self, on: bool) -> None:
         visible = self.isVisible()
         self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
@@ -443,7 +482,8 @@ class MainWindow(QMainWindow):
         active = snap.running or snap.started
         if active:
             state = "" if snap.running else " (paused)"
-            self.focus_chip.setText(f"  {snap.phase.label} · {mmss(snap.remaining)}{state}")
+            self.focus_chip.setText("" if self.rail else f"  {snap.phase.label} · {mmss(snap.remaining)}{state}")
+            self.focus_chip.setToolTip(f"{snap.phase.label} · {mmss(snap.remaining)}{state}")
             self.focus_chip.setIcon(icons.icon("focus", theme.ACCENT, theme.ACCENT, 18))
             self.focus_chip.setIconSize(QSize(18, 18))
         self.focus_chip.setVisible(active)
@@ -462,7 +502,7 @@ class MainWindow(QMainWindow):
         self.sync_label.setText(f"● {short}" if short else "")
         self.sync_label.setStyleSheet(f"color: {color};")
         self.sync_label.setToolTip(text)
-        self.sync_label.setVisible(bool(short))
+        self.sync_label.setVisible(bool(short) and not self.rail)
 
     def _notify(self, title: str, message: str) -> None:
         if self.tray and self.tray.supportsMessages():

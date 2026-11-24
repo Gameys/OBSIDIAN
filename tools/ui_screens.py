@@ -127,6 +127,15 @@ def main(out_dir: str) -> None:
             app.processEvents()
         win.grab().save(str(out / f"{key}.png"))
         print("saved", key)
+    for size, tag in (((980, 820), "medium"), ((440, 820), "compact")):
+        win.resize(*size)
+        for key in ("dashboard", "focus", "tasks", "analytics", "goals", "calendar"):
+            win.navigate(key)
+            for _ in range(5):
+                app.processEvents()
+            win.grab().save(str(out / f"{tag}_{key}.png"))
+        print("saved", tag)
+    win.resize(1360, 860)
     ctx.settings.set("widget_enabled", True)
     for _ in range(5):
         app.processEvents()

@@ -13,6 +13,7 @@ from obsidian.ui import icons, theme
 from obsidian.ui.activity import ActivityCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import (
+    ResponsiveGrid,
     Card, Dot, PageHeader, ProgressRing, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
     scroll_page,
 )
@@ -31,14 +32,11 @@ class FocusPage(Page):
         root.setContentsMargins(0, 0, 0, 0)
         area, lay = scroll_page()
         root.addWidget(area)
+        self.scroll_layout = lay
         self.header = PageHeader("Focus", "Deep work in focused intervals, with breaks in between.")
         lay.addWidget(self.header)
 
-        grid = QGridLayout()
-        grid.setHorizontalSpacing(18)
-        grid.setVerticalSpacing(18)
-        grid.setColumnStretch(0, 3)
-        grid.setColumnStretch(1, 2)
+        self.grid = grid = ResponsiveGrid()
         lay.addLayout(grid)
 
         # Timer -------------------------------------------------------------
@@ -92,7 +90,7 @@ class FocusPage(Page):
         hint = label("Space to start or pause", "faint")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         tl.addWidget(hint)
-        grid.addWidget(self.timer_card, 0, 0, 2, 1)
+        grid.add("timer", self.timer_card)
 
         # Today ---------------------------------------------------------------
         self.today_card = Card("Today")
@@ -109,7 +107,7 @@ class FocusPage(Page):
         self.session_list.setSpacing(0)
         self.today_card.body.addLayout(self.session_list)
         self.today_card.body.addStretch(1)
-        grid.addWidget(self.today_card, 0, 1)
+        grid.add("today", self.today_card)
 
         # Durations ------------------------------------------------------------
         self.cfg_card = Card("Timer settings")
@@ -136,7 +134,10 @@ class FocusPage(Page):
             sw.toggled.connect(lambda v, k=key: self._set(k, v))
             self.toggles[key] = sw
             self.cfg_card.body.addWidget(SettingRow(title, "", sw))
-        grid.addWidget(self.cfg_card, 1, 1)
+        grid.add("cfg", self.cfg_card)
+        grid.define("wide", 2, [("timer", 0, 0, 2, 1), ("today", 0, 1, 1, 1), ("cfg", 1, 1, 1, 1)])
+        grid.define("compact", 1, [("timer", 0, 0, 1, 1), ("today", 1, 0, 1, 1)])
+        grid.apply("wide")
         self.activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months")
         lay.addWidget(self.activity)
         lay.addStretch(1)
@@ -150,6 +151,19 @@ class FocusPage(Page):
         hub.day_changed.connect(self.mark_dirty)
         hub.settings_changed.connect(self._on_setting)
         self.render(self.engine.snapshot())
+
+    def apply_mode(self, mode: str) -> None:
+        self.grid.apply(mode)
+        compact = mode == "compact"
+        size = 210 if compact else 280
+        self.ring.setFixedSize(size, size)
+        self.ring.text_px = 46 if compact else 64
+        self.ring.update()
+        margin = 16 if compact else 28
+        self.timer_card.outer.setContentsMargins(margin, margin - 2, margin, margin)
+        self.start_btn.setMinimumWidth(104 if compact else 150)
+        self.phases.set_labels({"short_break": "Short" if compact else "Short break",
+                                "long_break": "Long" if compact else "Long break"})
 
     def _set(self, key: str, value) -> None:
         try:
