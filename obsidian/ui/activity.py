@@ -5,7 +5,7 @@ from datetime import date, timedelta
 
 from PySide6.QtCore import QPoint, QRectF, QSize, Qt, Signal
 from PySide6.QtGui import QColor, QFont, QPainter, QPainterPath, QPen
-from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QToolTip, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QSizePolicy, QSpinBox, QToolTip, QWidget
 
 from obsidian.core.timeutil import format_hours, local_today
 from obsidian.services.analytics import ActivitySummary, DayActivity, activity_level
@@ -179,9 +179,13 @@ class ActivityCard(Card):
     """Heatmap card. ``metric`` fixes the view; ``selectable`` shows the Combined/Focus/Goals switch."""
 
     def __init__(self, ctx, hub: Hub, metric: str = "combined", selectable: bool = True,
-                 title: str = "Activity", parent: QWidget | None = None) -> None:
+                 title: str = "Activity", goal_editor: bool = False, parent: QWidget | None = None) -> None:
         self.switch = SegmentBar(METRICS, metric) if selectable else None
-        super().__init__(title, self.switch, parent=parent)
+        self.goal_spin: QSpinBox | None = None
+        accessory: QWidget | None = self.switch
+        if goal_editor and not selectable:
+            accessory = self._build_goal_editor(ctx)
+        super().__init__(title, accessory, parent=parent)
         self.ctx = ctx
         self.metric_key = metric
         self.base_title = title
@@ -201,7 +205,37 @@ class ActivityCard(Card):
         self.summary: ActivitySummary | None = None
         for sig in (hub.focus_sessions_changed, hub.goals_changed, hub.day_changed, hub.tasks_changed):
             sig.connect(self.refresh)
-        hub.settings_changed.connect(lambda k, v: self.refresh() if k == "daily_focus_target_minutes" else None)
+        hub.settings_changed.connect(self._on_setting)
+        self.refresh()
+
+    def _build_goal_editor(self, ctx) -> QWidget:
+        """'Daily goal [ 240 min ]': how much focus counts as a full (brightest) day."""
+        box = QWidget()
+        row = QHBoxLayout(box)
+        row.setContentsMargins(0, 0, 0, 0)
+        row.setSpacing(8)
+        row.addWidget(label("Daily goal", "muted"))
+        spin = QSpinBox()
+        spin.setRange(15, 960)
+        spin.setSingleStep(15)
+        spin.setSuffix(" min")
+        spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+        spin.setFixedWidth(104)
+        spin.setToolTip("Minutes of focus you want each day. Days that reach it show at full brightness.")
+        spin.setValue(int(ctx.settings.get("daily_focus_target_minutes")))
+        spin.setKeyboardTracking(False)  # save when typing is finished, not on every keystroke
+        spin.valueChanged.connect(lambda v: ctx.settings.set("daily_focus_target_minutes", v))
+        row.addWidget(spin)
+        self.goal_spin = spin
+        return box
+
+    def _on_setting(self, key: str, value) -> None:
+        if key != "daily_focus_target_minutes":
+            return
+        if self.goal_spin is not None and self.goal_spin.value() != int(value):
+            self.goal_spin.blockSignals(True)
+            self.goal_spin.setValue(int(value))
+            self.goal_spin.blockSignals(False)
         self.refresh()
 
     def _set_metric(self, metric: str) -> None:
@@ -215,6 +249,10 @@ class ActivityCard(Card):
         noun = {"focus": "focus days", "goals": "days with objectives completed"}.get(self.metric_key, "active days")
         parts = [f"{s.active_days} {noun} in the last year",
                  f"current streak {s.current_streak}d", f"longest {s.longest_streak}d"]
+        if self.metric_key == "focus":
+            target = float(self.ctx.settings.get("daily_focus_target_minutes"))
+            met = sum(1 for d in s.days if d.focus_minutes >= target)
+            parts.append(f"goal of {format_hours(target)} met on {met} day{'s' if met != 1 else ''}")
         if self.metric_key != "goals":
             parts.append(f"{format_hours(s.focus_minutes)} focused")
         if self.metric_key != "focus":

@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtGui import QKeySequence, QShortcut
-from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget
+from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSpinBox, QVBoxLayout, QWidget
 
 from obsidian.core.timeutil import format_hours, local_today
 from obsidian.core.validation import ValidationError
@@ -17,6 +17,12 @@ from obsidian.ui.widgets import (
     Card, Dot, PageHeader, ProgressRing, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
     scroll_page,
 )
+
+
+PHASE_KEYS = {Phase.FOCUS: "focus_minutes", Phase.SHORT_BREAK: "short_break_minutes",
+              Phase.LONG_BREAK: "long_break_minutes"}
+PRESETS = {Phase.FOCUS: [25, 45, 60, 15, 90], Phase.SHORT_BREAK: [5, 10, 3, 15],
+           Phase.LONG_BREAK: [15, 20, 30, 10]}
 
 
 def mmss(seconds: float) -> str:
@@ -90,6 +96,33 @@ class FocusPage(Page):
         hint = label("Space to start or pause", "faint")
         hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
         tl.addWidget(hint)
+
+        # Session length: type any duration, or pick a preset (applies to the selected phase)
+        tl.addSpacing(8)
+        length_row = QHBoxLayout()
+        length_row.setSpacing(6)
+        length_row.addStretch(1)
+        self.length_label = label("Length", "muted")
+        length_row.addWidget(self.length_label)
+        self.length_spin = QSpinBox()
+        self.length_spin.setRange(1, 180)
+        self.length_spin.setSuffix(" min")
+        self.length_spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.length_spin.setFixedWidth(92)
+        self.length_spin.setKeyboardTracking(False)  # apply when typing is finished
+        self.length_spin.setToolTip("Type the number of minutes you want, then press Enter")
+        self.length_spin.valueChanged.connect(self._set_length)
+        length_row.addWidget(self.length_spin)
+        self.preset_buttons: list[QPushButton] = []
+        for _ in range(5):
+            b = QPushButton()
+            b.setObjectName("segment")
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.clicked.connect(lambda _=False, btn=b: self._set_length(int(btn.property("minutes"))))
+            self.preset_buttons.append(b)
+            length_row.addWidget(b)
+        length_row.addStretch(1)
+        tl.addLayout(length_row)
         grid.add("timer", self.timer_card)
 
         # Today ---------------------------------------------------------------
@@ -138,7 +171,7 @@ class FocusPage(Page):
         grid.define("wide", 2, [("timer", 0, 0, 2, 1), ("today", 0, 1, 1, 1), ("cfg", 1, 1, 1, 1)])
         grid.define("compact", 1, [("timer", 0, 0, 1, 1), ("today", 1, 0, 1, 1)])
         grid.apply("wide")
-        self.activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months")
+        self.activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months", goal_editor=True)
         lay.addWidget(self.activity)
         lay.addStretch(1)
 
@@ -164,6 +197,38 @@ class FocusPage(Page):
         self.start_btn.setMinimumWidth(104 if compact else 150)
         self.phases.set_labels({"short_break": "Short" if compact else "Short break",
                                 "long_break": "Long" if compact else "Long break"})
+        self.length_label.setVisible(not compact)
+        self._render_length()
+
+    def _set_length(self, minutes: int) -> None:
+        """Set the length of the currently selected phase (focus, short or long break)."""
+        key = PHASE_KEYS[self.engine.phase]
+        if int(self.ctx.settings.get(key)) == minutes:
+            return
+        self._set(key, minutes)
+        if self.engine.snapshot().started:
+            self.hub.toast(f"{self.engine.phase.label} set to {minutes} min — applies from the next session")
+        self._render_length()
+
+    def _render_length(self) -> None:
+        phase = self.engine.phase
+        current = int(self.ctx.settings.get(PHASE_KEYS[phase]))
+        if self.length_spin.value() != current:
+            self.length_spin.blockSignals(True)
+            self.length_spin.setValue(current)
+            self.length_spin.blockSignals(False)
+        compact = self.hub.mode == "compact"
+        presets = sorted(PRESETS[phase][:3] if compact else PRESETS[phase])  # most common first, shown ascending
+        for i, b in enumerate(self.preset_buttons):
+            if i < len(presets):
+                b.setText(f"{presets[i]}")
+                b.setProperty("minutes", presets[i])
+                b.setToolTip(f"{presets[i]} minutes")
+                b.setCheckable(True)
+                b.setChecked(presets[i] == current)
+                b.show()
+            else:
+                b.hide()
 
     def _set(self, key: str, value) -> None:
         try:
@@ -180,6 +245,8 @@ class FocusPage(Page):
             self.toggles[key].blockSignals(True)
             self.toggles[key].setChecked(bool(value))
             self.toggles[key].blockSignals(False)
+        if key in PHASE_KEYS.values():
+            self._render_length()
         if key.startswith("daily_") or key == "sessions_before_long_break":
             self.mark_dirty()
             self.render(self.engine.snapshot())
@@ -187,6 +254,9 @@ class FocusPage(Page):
     def render(self, snap: FocusSnapshot) -> None:
         self.ring.set_value(snap.progress, mmss(snap.remaining), snap.phase.label.upper(), animate=False)
         self.phases.select(snap.phase.value, emit=False)
+        if getattr(self, "_length_phase", None) != snap.phase:
+            self._length_phase = snap.phase
+            self._render_length()
         if snap.running:
             self.start_btn.setText("Pause")
             self.start_btn.setIcon(icons.icon("pause", "#0B0D11", "#0B0D11", 16))

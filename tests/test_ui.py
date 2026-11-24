@@ -24,6 +24,11 @@ def window(qapp, ctx, monkeypatch):
     win.close()
     if win.tray:
         win.tray.hide()
+    # Destroy the window (and its timers) before the test database is closed.
+    from PySide6.QtCore import QCoreApplication, QEvent
+    win.widget.deleteLater()
+    win.deleteLater()
+    QCoreApplication.sendPostedEvents(None, QEvent.Type.DeferredDelete)
 
 
 def test_first_run_onboarding_flow(window, ctx, qapp):

@@ -44,8 +44,11 @@ class AnalyticsPage(Page):
         self._place_tiles(3)
         lay.addLayout(tiles)
 
-        self.activity = ActivityCard(ctx, hub, "combined", True, "Activity · focus & objectives")
-        lay.addWidget(self.activity)
+        # Two independent year graphs: focus time, and objectives completed.
+        self.focus_activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months", goal_editor=True)
+        self.goals_activity = ActivityCard(ctx, hub, "goals", False, "Objectives · last 12 months")
+        lay.addWidget(self.focus_activity)
+        lay.addWidget(self.goals_activity)
 
         self.focus_card = Card("Daily focus hours")
         self.focus_chart = BarChart(_hours, 200)
@@ -92,8 +95,6 @@ class AnalyticsPage(Page):
         self.focus_note.setVisible(not compact)
         self.span.set_labels({"7": "7d", "14": "14d", "30": "30d"} if compact
                              else {"7": "7 days", "14": "14 days", "30": "30 days"})
-        self.activity.switch.set_labels({"combined": "All" if compact else "Combined"})
-
     @staticmethod
     def _labels(days, every: int) -> list[str]:
         n = len(days)
