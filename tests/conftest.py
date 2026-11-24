@@ -1,0 +1,72 @@
+import os
+import sys
+from pathlib import Path
+
+import keyring
+import pytest
+from keyring.backend import KeyringBackend
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+
+
+class MemoryKeyring(KeyringBackend):
+    """In-memory keyring so tests never touch the real Windows Credential Manager."""
+    priority = 1
+
+    def __init__(self):
+        super().__init__()
+        self.data: dict[tuple[str, str], str] = {}
+
+    def get_password(self, service, username):
+        return self.data.get((service, username))
+
+    def set_password(self, service, username, password):
+        if len(password.encode("utf-16-le")) > 2560:
+            raise keyring.errors.PasswordSetError("blob too large")  # mimic Windows limit
+        self.data[(service, username)] = password
+
+    def delete_password(self, service, username):
+        if (service, username) not in self.data:
+            raise keyring.errors.PasswordDeleteError("missing")
+        del self.data[(service, username)]
+
+
+@pytest.fixture(autouse=True)
+def memory_keyring(tmp_path, monkeypatch):
+    backend = MemoryKeyring()
+    previous = keyring.get_keyring()
+    keyring.set_keyring(backend)
+    monkeypatch.setenv("OBSIDIAN_DATA_DIR", str(tmp_path / "data"))
+    yield backend
+    keyring.set_keyring(previous)
+
+
+class FakeStartup:
+    def __init__(self):
+        self.enabled = False
+
+    def is_enabled(self):
+        return self.enabled
+
+    def set_enabled(self, value):
+        self.enabled = bool(value)
+
+    def enable(self, command=None):
+        self.enabled = True
+
+    def disable(self):
+        self.enabled = False
+
+    def refresh_path(self):
+        pass
+
+
+@pytest.fixture
+def ctx(tmp_path):
+    from obsidian.context import build_context
+    from obsidian.integrations.secure_store import SecureStore
+    context = build_context(tmp_path / "test.db", SecureStore("OBSIDIAN-test"), FakeStartup())
+    yield context
+    context.close()

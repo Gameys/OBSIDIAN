@@ -1,0 +1,213 @@
+"""Focus: Pomodoro timer, durations and session tracking."""
+from __future__ import annotations
+
+from PySide6.QtCore import QSize, Qt
+from PySide6.QtGui import QKeySequence, QShortcut
+from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QSpinBox, QVBoxLayout, QWidget
+
+from obsidian.core.timeutil import format_hours, local_today
+from obsidian.core.validation import ValidationError
+from obsidian.services.focus import FocusSnapshot, Phase
+from obsidian.storage.repositories import FocusRepository
+from obsidian.ui import icons, theme
+from obsidian.ui.hub import Hub, Page
+from obsidian.ui.widgets import (
+    Card, Dot, PageHeader, ProgressRing, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
+    scroll_page,
+)
+
+
+def mmss(seconds: float) -> str:
+    s = int(round(seconds))
+    return f"{s // 60:02d}:{s % 60:02d}"
+
+
+class FocusPage(Page):
+    def __init__(self, ctx, hub: Hub, parent: QWidget | None = None) -> None:
+        super().__init__(ctx, hub, parent)
+        self.engine = ctx.focus
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        area, lay = scroll_page()
+        root.addWidget(area)
+        self.header = PageHeader("Focus", "Deep work in focused intervals, with breaks in between.")
+        lay.addWidget(self.header)
+
+        grid = QGridLayout()
+        grid.setHorizontalSpacing(18)
+        grid.setVerticalSpacing(18)
+        grid.setColumnStretch(0, 3)
+        grid.setColumnStretch(1, 2)
+        lay.addLayout(grid)
+
+        # Timer -------------------------------------------------------------
+        self.timer_card = Card(padding=28)
+        tl = self.timer_card.body
+        top = QHBoxLayout()
+        top.addStretch(1)
+        self.phases = SegmentBar([(p.value, p.label) for p in Phase], Phase.FOCUS.value)
+        self.phases.changed.connect(lambda k: self.engine.select_phase(Phase(k)))
+        top.addWidget(self.phases)
+        top.addStretch(1)
+        tl.addLayout(top)
+        tl.addSpacing(10)
+        ring_row = QHBoxLayout()
+        ring_row.addStretch(1)
+        self.ring = ProgressRing(280, 12)
+        self.ring.text_px = 64
+        ring_row.addWidget(self.ring)
+        ring_row.addStretch(1)
+        tl.addLayout(ring_row)
+        tl.addSpacing(6)
+        self.cycle_row = QHBoxLayout()
+        self.cycle_row.setSpacing(8)
+        cyc = QWidget()
+        cyc.setLayout(self.cycle_row)
+        self.cycle_label = label("", "faint")
+        crow = QHBoxLayout()
+        crow.addStretch(1)
+        crow.addWidget(cyc)
+        crow.addSpacing(6)
+        crow.addWidget(self.cycle_label)
+        crow.addStretch(1)
+        tl.addLayout(crow)
+        tl.addSpacing(10)
+        controls = QHBoxLayout()
+        controls.setSpacing(10)
+        controls.addStretch(1)
+        self.reset_btn = button("Reset", "", "reset")
+        self.reset_btn.clicked.connect(self.engine.reset)
+        self.start_btn = button("Start", "primary", "play")
+        self.start_btn.setMinimumWidth(150)
+        self.start_btn.setIconSize(QSize(14, 14))
+        self.start_btn.clicked.connect(self.engine.toggle)
+        self.skip_btn = button("Skip", "", "skip")
+        self.skip_btn.clicked.connect(self.engine.skip)
+        controls.addWidget(self.reset_btn)
+        controls.addWidget(self.start_btn)
+        controls.addWidget(self.skip_btn)
+        controls.addStretch(1)
+        tl.addLayout(controls)
+        hint = label("Space to start or pause", "faint")
+        hint.setAlignment(Qt.AlignmentFlag.AlignCenter)
+        tl.addWidget(hint)
+        grid.addWidget(self.timer_card, 0, 0, 2, 1)
+
+        # Today ---------------------------------------------------------------
+        self.today_card = Card("Today")
+        trow = QHBoxLayout()
+        self.today_total = label("", "statValue")
+        self.today_target = label("", "muted")
+        tcol = QVBoxLayout()
+        tcol.addWidget(self.today_total)
+        tcol.addWidget(self.today_target)
+        trow.addLayout(tcol)
+        trow.addStretch(1)
+        self.today_card.body.addLayout(trow)
+        self.session_list = QVBoxLayout()
+        self.session_list.setSpacing(0)
+        self.today_card.body.addLayout(self.session_list)
+        self.today_card.body.addStretch(1)
+        grid.addWidget(self.today_card, 0, 1)
+
+        # Durations ------------------------------------------------------------
+        self.cfg_card = Card("Timer settings")
+        self.spins: dict[str, QSpinBox] = {}
+        for key, title, lo, hi, suffix in (
+            ("focus_minutes", "Focus", 1, 180, " min"),
+            ("short_break_minutes", "Short break", 1, 60, " min"),
+            ("long_break_minutes", "Long break", 1, 120, " min"),
+            ("sessions_before_long_break", "Sessions before long break", 1, 12, ""),
+        ):
+            spin = QSpinBox()
+            spin.setRange(lo, hi)
+            spin.setSuffix(suffix)
+            spin.setFixedWidth(96)
+            spin.setAlignment(Qt.AlignmentFlag.AlignRight)
+            spin.setValue(int(ctx.settings.get(key)))
+            spin.valueChanged.connect(lambda v, k=key: self._set(k, v))
+            self.spins[key] = spin
+            self.cfg_card.body.addWidget(SettingRow(title, "", spin))
+        self.toggles: dict[str, ToggleSwitch] = {}
+        for key, title in (("auto_start_breaks", "Auto-start breaks"), ("auto_start_focus", "Auto-start focus"),
+                           ("notifications", "Break notifications")):
+            sw = ToggleSwitch(bool(ctx.settings.get(key)))
+            sw.toggled.connect(lambda v, k=key: self._set(k, v))
+            self.toggles[key] = sw
+            self.cfg_card.body.addWidget(SettingRow(title, "", sw))
+        grid.addWidget(self.cfg_card, 1, 1)
+        lay.addStretch(1)
+
+        self.space = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
+        self.space.setContext(Qt.ShortcutContext.WidgetWithChildrenShortcut)
+        self.space.activated.connect(self.engine.toggle)
+
+        hub.focus.tick.connect(self.render)
+        hub.focus_sessions_changed.connect(self.mark_dirty)
+        hub.day_changed.connect(self.mark_dirty)
+        hub.settings_changed.connect(self._on_setting)
+        self.render(self.engine.snapshot())
+
+    def _set(self, key: str, value) -> None:
+        try:
+            self.ctx.settings.set(key, value)
+        except ValidationError as exc:
+            self.hub.toast(str(exc), "error")
+
+    def _on_setting(self, key: str, value) -> None:
+        if key in self.spins and self.spins[key].value() != value:
+            self.spins[key].blockSignals(True)
+            self.spins[key].setValue(int(value))
+            self.spins[key].blockSignals(False)
+        if key in self.toggles and self.toggles[key].isChecked() != bool(value):
+            self.toggles[key].blockSignals(True)
+            self.toggles[key].setChecked(bool(value))
+            self.toggles[key].blockSignals(False)
+        if key.startswith("daily_") or key == "sessions_before_long_break":
+            self.mark_dirty()
+            self.render(self.engine.snapshot())
+
+    def render(self, snap: FocusSnapshot) -> None:
+        self.ring.set_value(snap.progress, mmss(snap.remaining), snap.phase.label.upper(), animate=False)
+        self.phases.select(snap.phase.value, emit=False)
+        if snap.running:
+            self.start_btn.setText("Pause")
+            self.start_btn.setIcon(icons.icon("pause", "#0B0D11", "#0B0D11", 16))
+        else:
+            self.start_btn.setText("Resume" if snap.started else "Start")
+            self.start_btn.setIcon(icons.icon("play", "#0B0D11", "#0B0D11", 16))
+        self.reset_btn.setEnabled(snap.started)
+        # cycle dots
+        if self.cycle_row.count() != snap.cycle_length or getattr(self, "_cycle_pos", None) != snap.cycle_position:
+            self._cycle_pos = snap.cycle_position
+            clear_layout(self.cycle_row)
+            for i in range(snap.cycle_length):
+                done = i < snap.cycle_position
+                self.cycle_row.addWidget(Dot(theme.ACCENT if done else theme.PANEL_3, 8))
+            self.cycle_label.setText(f"{snap.cycle_position} of {snap.cycle_length} until long break")
+
+    def refresh(self) -> None:
+        today = local_today()
+        minutes = self.ctx.analytics.focus_minutes_on(today)
+        target = self.ctx.settings.get("daily_focus_target_minutes")
+        self.today_total.setText(format_hours(minutes))
+        self.today_target.setText(f"focused today · target {format_hours(target)}")
+        clear_layout(self.session_list)
+        sessions = FocusRepository(self.ctx.db).between(today, today, kind="focus")
+        if not sessions:
+            self.session_list.addWidget(label("No focus sessions yet today.", "muted"))
+        for s in reversed(sessions[-8:]):
+            row = QHBoxLayout()
+            row.setContentsMargins(4, 7, 4, 7)
+            ic = QLabel()
+            ic.setPixmap(icons.pixmap("check" if s.completed else "pause", 13,
+                                      theme.SUCCESS if s.completed else theme.TEXT_3, 2.2))
+            row.addWidget(ic)
+            row.addSpacing(6)
+            row.addWidget(label(f"{s.started_at.astimezone():%H:%M}–{s.ended_at.astimezone():%H:%M}", "body"))
+            row.addStretch(1)
+            row.addWidget(label(f"{round(s.actual_seconds / 60)} min" + ("" if s.completed else " · stopped"), "faint"))
+            w = QWidget()
+            w.setLayout(row)
+            self.session_list.addWidget(w)
+        self.render(self.engine.snapshot())

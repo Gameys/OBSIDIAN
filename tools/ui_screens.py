@@ -1,0 +1,134 @@
+"""Render every page with demo data to PNG files for visual inspection.
+
+Uses a temporary database and an in-memory keyring — never touches real user data or credentials.
+    python tools/ui_screens.py OUTPUT_DIR
+"""
+from __future__ import annotations
+
+import os
+import sys
+import tempfile
+from datetime import timedelta
+from pathlib import Path
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+
+
+def seed(ctx) -> None:
+    from obsidian.core.models import CalendarEvent, CalendarInfo
+    from obsidian.core.timeutil import local_midnight, local_today, now_utc
+    from obsidian.storage.repositories import CalendarRepository, FocusRepository
+
+    today = local_today()
+    t = ctx.tasks
+    a = t.create("Review Q4 roadmap with design", priority=2, due=today, notes="Bring the latest metrics deck")
+    t.create("Reply to partnership email", priority=1, due=today)
+    t.create("Book flights for Lisbon offsite", priority=3, due=today - timedelta(days=1))
+    t.create("Refactor sync retry logic", priority=1, due=today + timedelta(days=3))
+    t.create("Read 'Deep Work' chapter 4", priority=0)
+    done = t.create("Prepare weekly update", priority=2, due=today)
+    t.set_completed(done.id, True)
+    t.set_completed(t.create("Expense report", priority=1).id, True)
+    _ = a
+
+    g = ctx.goals
+    p = g.add("Ship the calendar sync release", primary=True)
+    g.add("45 minutes of focused reading")
+    g.set_completed(g.add("Plan tomorrow before 6pm").id, True)
+    for i in range(1, 22):
+        day = today - timedelta(days=i)
+        n = 1 + (i % 3)
+        for j in range(n):
+            goal = g.add(["Write proposal", "Gym session", "Inbox zero", "Design review"][j % 4], day=day)
+            if (i + j) % 4 != 0:
+                g.set_completed(goal.id, True)
+    _ = p
+
+    fr = FocusRepository(ctx.db)
+    now = now_utc()
+    for i in range(0, 40):
+        day = today - timedelta(days=i)
+        sessions = [0, 3, 4, 2, 5, 3, 1, 0, 4, 6][i % 10] if i else 2
+        for s in range(sessions):
+            fr.add("focus", now - timedelta(days=i, hours=s + 1), now - timedelta(days=i, hours=s), 1500,
+                   1500 if s % 4 != 3 else 900, s % 4 != 3, day)
+    for i in range(1, 14):
+        if i % 3:
+            done = t.create(f"Archived task {i}")
+            t.repo.set_completed(done.id, True, now - timedelta(days=i))
+
+    cr = CalendarRepository(ctx.db)
+    cals = [CalendarInfo("google", "me@example.com", "Work", "#8FA6C8", True, "me@example.com"),
+            CalendarInfo("google", "personal", "Personal", "#7FB59A", True, "me@example.com"),
+            CalendarInfo("google", "holidays", "Holidays", "#C3A57A", False, "me@example.com")]
+    cr.upsert_calendars("google", cals)
+    base = now.replace(minute=0, second=0)
+    evs = {
+        "me@example.com": [("Design sync", 1, 45), ("1:1 with Alex", 3, 30), ("Roadmap review", 26, 60),
+                           ("Customer call — Northwind", 50, 45), ("Sprint planning", 74, 90)],
+        "personal": [("Gym", 6, 60), ("Dinner with Sam", 30, 120)],
+    }
+    for cal_id, items in evs.items():
+        out = [CalendarEvent("google", cal_id, f"{cal_id}{i}", title, base + timedelta(hours=h),
+                             base + timedelta(hours=h, minutes=m), location="Room 4" if i == 0 else "")
+               for i, (title, h, m) in enumerate(items)]
+        if cal_id == "personal":
+            d = today + timedelta(days=2)
+            out.append(CalendarEvent("google", cal_id, "allday", "Mum's birthday", local_midnight(d),
+                                     local_midnight(d + timedelta(days=1)), all_day=True))
+        cr.replace_events("google", cal_id, "2000-01-01T00:00:00Z", "2100-01-01T00:00:00Z", out)
+    cr.record_sync("google", success=True)
+
+
+def main(out_dir: str) -> None:
+    os.environ.setdefault("QT_QPA_PLATFORM", "offscreen")
+    tmp = tempfile.mkdtemp(prefix="obsidian-ui-")
+    os.environ["OBSIDIAN_DATA_DIR"] = tmp
+    import keyring
+    from tests.conftest import FakeStartup, MemoryKeyring
+    keyring.set_keyring(MemoryKeyring())
+
+    from PySide6.QtWidgets import QApplication
+    app = QApplication.instance() or QApplication([])
+    from obsidian.context import build_context
+    from obsidian.integrations.secure_store import SecureStore
+    from obsidian.ui import theme
+    from obsidian.ui.hub import Hub
+    from obsidian.ui.main_window import MainWindow
+
+    theme.apply(app)
+    out = Path(out_dir)
+    out.mkdir(parents=True, exist_ok=True)
+
+    # onboarding
+    ctx0 = build_context(Path(tmp) / "first.db", SecureStore("ui-test"), FakeStartup())
+    win0 = MainWindow(ctx0, Hub(ctx0))
+    win0.resize(1360, 860)
+    win0.show()
+    for i in range(3):
+        win0.onboarding._go(i)
+        app.processEvents()
+        win0.grab().save(str(out / f"onboarding_{i}.png"))
+    win0.quit()
+
+    ctx = build_context(Path(tmp) / "demo.db", SecureStore("ui-test"), FakeStartup())
+    ctx.settings.set("onboarded", True)
+    ctx.first_run = False
+    seed(ctx)
+    hub = Hub(ctx)
+    win = MainWindow(ctx, hub)
+    win.resize(1360, 860)
+    win.show()
+    ctx.focus.start()
+    for key in ("dashboard", "calendar", "tasks", "goals", "focus", "analytics", "settings"):
+        win.navigate(key)
+        for _ in range(5):
+            app.processEvents()
+        win.grab().save(str(out / f"{key}.png"))
+        print("saved", key)
+    win.quit()
+
+
+if __name__ == "__main__":
+    main(sys.argv[1] if len(sys.argv) > 1 else "screens")

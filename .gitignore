@@ -1,0 +1,20 @@
+# Python / build
+.venv/
+__pycache__/
+*.pyc
+build/
+dist/
+.pytest_cache/
+
+# Secrets — never commit Google OAuth client files or tokens
+client_secret*.json
+credentials*.json
+token*.json
+*.pem
+.env
+
+# Local data
+*.db
+*.db-wal
+*.db-shm
+*.log

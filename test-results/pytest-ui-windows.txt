@@ -1,0 +1,17 @@
+﻿============================= test session starts =============================
+platform win32 -- Python 3.12.10, pytest-9.2.0, pluggy-1.7.0 -- C:\Users\eric2\OBSIDIAN\.venv\Scripts\python.exe
+rootdir: C:\Users\eric2\OBSIDIAN
+collecting ... collected 9 items
+
+tests/test_ui.py::test_first_run_onboarding_flow PASSED                  [ 11%]
+tests/test_ui.py::test_all_pages_render PASSED                           [ 22%]
+tests/test_ui.py::test_dashboard_quick_add_and_objective PASSED          [ 33%]
+tests/test_ui.py::test_tasks_page_filters_and_add PASSED                 [ 44%]
+tests/test_ui.py::test_task_dialog_validation PASSED                     [ 55%]
+tests/test_ui.py::test_focus_controls PASSED                             [ 66%]
+tests/test_ui.py::test_close_hides_to_tray_and_window_prefs PASSED       [ 77%]
+tests/test_ui.py::test_sync_controller_backoff PASSED                    [ 88%]
+tests/test_ui.py::test_sync_runs_in_background_and_updates_cache PASSED  [100%]
+
+- generated xml file: C:\Users\eric2\OBSIDIAN\test-results\junit-ui-windows.xml -
+============================== 9 passed in 3.21s ==============================

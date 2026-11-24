@@ -1,0 +1,155 @@
+"""Windows shell integration: run-at-login, desktop shortcut, dark title bar, AppUserModelID."""
+from __future__ import annotations
+
+import ctypes
+import logging
+import os
+import subprocess
+import sys
+from pathlib import Path
+
+from obsidian import APP_NAME
+from obsidian.config import is_frozen, launch_command, resource_path, source_interpreter, source_launcher
+
+log = logging.getLogger(__name__)
+
+RUN_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+IS_WINDOWS = sys.platform == "win32"
+CREATE_NO_WINDOW = 0x08000000
+
+
+class StartupManager:
+    """Manages the HKCU Run entry. No admin rights required."""
+
+    def __init__(self, value_name: str = APP_NAME) -> None:
+        self.value_name = value_name
+
+    def is_enabled(self) -> bool:
+        if not IS_WINDOWS:
+            return False
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                winreg.QueryValueEx(key, self.value_name)
+                return True
+        except FileNotFoundError:
+            return False
+        except OSError:
+            return False
+
+    def registered_command(self) -> str | None:
+        if not IS_WINDOWS:
+            return None
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY) as key:
+                return str(winreg.QueryValueEx(key, self.value_name)[0])
+        except OSError:
+            return None
+
+    def enable(self, command: str | None = None) -> None:
+        if not IS_WINDOWS:
+            return
+        import winreg
+        with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+            winreg.SetValueEx(key, self.value_name, 0, winreg.REG_SZ, command or launch_command(True))
+        log.info("Startup with Windows enabled")
+
+    def disable(self) -> None:
+        if not IS_WINDOWS:
+            return
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, RUN_KEY, 0, winreg.KEY_SET_VALUE) as key:
+                winreg.DeleteValue(key, self.value_name)
+        except FileNotFoundError:
+            pass
+        log.info("Startup with Windows disabled")
+
+    def set_enabled(self, enabled: bool) -> None:
+        self.enable() if enabled else self.disable()
+
+    def refresh_path(self) -> None:
+        """If enabled but the exe moved, point the entry at the current location."""
+        if self.is_enabled() and self.registered_command() != launch_command(True):
+            self.enable()
+
+
+def desktop_dir() -> Path:
+    if IS_WINDOWS:
+        buf = ctypes.create_unicode_buffer(260)
+        # CSIDL_DESKTOPDIRECTORY = 0x10 — respects OneDrive-redirected desktops.
+        if ctypes.windll.shell32.SHGetFolderPathW(None, 0x10, None, 0, buf) == 0:
+            return Path(buf.value)
+    return Path.home() / "Desktop"
+
+
+def shortcut_path() -> Path:
+    return desktop_dir() / f"{APP_NAME}.lnk"
+
+
+def create_desktop_shortcut() -> Path:
+    """Create (or refresh) OBSIDIAN.lnk on the desktop via the WScript.Shell COM object."""
+    if not IS_WINDOWS:
+        raise OSError("Desktop shortcuts are only supported on Windows.")
+    link = shortcut_path()
+    if is_frozen():
+        target, args = sys.executable, ""
+        workdir = str(Path(sys.executable).parent)
+        icon = sys.executable
+    else:
+        target = str(source_interpreter())
+        args = f'"{source_launcher()}"'
+        workdir = str(source_launcher().parent)
+        icon = str(resource_path("assets", "obsidian.ico"))
+
+    def q(s: str) -> str:  # PowerShell single-quote escaping
+        return "'" + s.replace("'", "''") + "'"
+
+    script = (
+        "$s=(New-Object -ComObject WScript.Shell).CreateShortcut(" + q(str(link)) + ");"
+        f"$s.TargetPath={q(target)};$s.Arguments={q(args)};$s.WorkingDirectory={q(workdir)};"
+        f"$s.IconLocation={q(icon)};$s.Description={q('OBSIDIAN productivity dashboard')};$s.Save()"
+    )
+    subprocess.run(
+        ["powershell.exe", "-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-Command", script],
+        check=True, capture_output=True, timeout=30, creationflags=CREATE_NO_WINDOW,
+    )
+    if not link.exists():
+        raise OSError("Shortcut was not created.")
+    return link
+
+
+def set_app_user_model_id() -> None:
+    """Groups the taskbar button under OBSIDIAN's own icon instead of python.exe."""
+    if IS_WINDOWS:
+        try:
+            ctypes.windll.shell32.SetCurrentProcessExplicitAppUserModelID("Obsidian.Dashboard.1")
+        except (AttributeError, OSError):
+            pass
+
+
+def apply_dark_title_bar(hwnd: int, caption_rgb: tuple[int, int, int] = (9, 10, 12)) -> None:
+    """Dark, colour-matched native title bar on Windows 10 (20H1+) and 11."""
+    if not IS_WINDOWS or not hwnd:
+        return
+    try:
+        dwm = ctypes.windll.dwmapi
+        on = ctypes.c_int(1)
+        for attr in (20, 19):  # DWMWA_USE_IMMERSIVE_DARK_MODE (new, old)
+            if dwm.DwmSetWindowAttribute(hwnd, attr, ctypes.byref(on), ctypes.sizeof(on)) == 0:
+                break
+        r, g, b = caption_rgb
+        color = ctypes.c_int(r | (g << 8) | (b << 16))  # COLORREF 0x00BBGGRR
+        dwm.DwmSetWindowAttribute(hwnd, 35, ctypes.byref(color), ctypes.sizeof(color))  # caption
+        border = ctypes.c_int(0x0032_2824)  # #242832
+        dwm.DwmSetWindowAttribute(hwnd, 34, ctypes.byref(border), ctypes.sizeof(border))
+        text = ctypes.c_int(0x00F5F3F2)
+        dwm.DwmSetWindowAttribute(hwnd, 36, ctypes.byref(text), ctypes.sizeof(text))
+    except (AttributeError, OSError):
+        pass
+
+
+def open_url(url: str) -> None:
+    if url.startswith(("https://", "http://")):
+        os.startfile(url) if IS_WINDOWS else None  # noqa: S606 — only http(s) URLs

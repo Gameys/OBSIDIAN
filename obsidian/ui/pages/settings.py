@@ -1,0 +1,149 @@
+"""Settings: Windows behaviour, daily targets, calendar accounts, data."""
+from __future__ import annotations
+
+import os
+
+from PySide6.QtCore import Qt
+from PySide6.QtWidgets import QHBoxLayout, QSpinBox, QVBoxLayout, QWidget
+
+from obsidian import __version__
+from obsidian.config import data_dir, is_frozen
+from obsidian.core.validation import ValidationError
+from obsidian.integrations.windows import create_desktop_shortcut, shortcut_path
+from obsidian.ui.accounts import GooglePanel, ICloudPanel
+from obsidian.ui.hub import Hub, Page
+from obsidian.ui.widgets import Card, PageHeader, SettingRow, ToggleSwitch, button, divider, label, scroll_page
+
+
+class SettingsPage(Page):
+    def __init__(self, ctx, hub: Hub, parent: QWidget | None = None) -> None:
+        super().__init__(ctx, hub, parent)
+        root = QVBoxLayout(self)
+        root.setContentsMargins(0, 0, 0, 0)
+        area, lay = scroll_page()
+        root.addWidget(area)
+        lay.addWidget(PageHeader("Settings", "Preferences are saved automatically."))
+
+        row = QHBoxLayout()
+        row.setSpacing(18)
+        left = QVBoxLayout()
+        left.setSpacing(18)
+        right = QVBoxLayout()
+        right.setSpacing(18)
+        row.addLayout(left, 1)
+        row.addLayout(right, 1)
+        lay.addLayout(row)
+
+        # Windows ------------------------------------------------------------
+        win = Card("Windows")
+        self.startup = ToggleSwitch(ctx.startup.is_enabled())
+        self.startup.toggled.connect(self._startup)
+        win.body.addWidget(SettingRow("Launch at Windows startup", "Start OBSIDIAN automatically when you sign in.",
+                                      self.startup))
+        self.toggles: dict[str, ToggleSwitch] = {}
+        for key, title, desc in (
+            ("start_minimized", "Start in the tray at login", "When launched at sign-in, stay quietly in the tray."),
+            ("close_to_tray", "Keep running when closed", "Closing the window hides OBSIDIAN to the system tray."),
+            ("minimize_to_tray", "Minimise to tray", "Minimising hides the taskbar button; reopen from the tray."),
+            ("always_on_top", "Always on top", "Keep the OBSIDIAN window above other windows."),
+            ("notifications", "Notifications", "Show break and focus notifications from the tray."),
+        ):
+            sw = ToggleSwitch(bool(ctx.settings.get(key)))
+            sw.toggled.connect(lambda v, k=key: ctx.settings.set(k, v))
+            self.toggles[key] = sw
+            win.body.addWidget(divider())
+            win.body.addWidget(SettingRow(title, desc, sw))
+        left.addWidget(win)
+
+        # Daily targets ---------------------------------------------------------
+        targets = Card("Daily targets")
+        self.focus_target = QSpinBox()
+        self.focus_target.setRange(15, 960)
+        self.focus_target.setSingleStep(15)
+        self.focus_target.setSuffix(" min")
+        self.focus_target.setFixedWidth(110)
+        self.focus_target.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.focus_target.setValue(int(ctx.settings.get("daily_focus_target_minutes")))
+        self.focus_target.valueChanged.connect(lambda v: self._set("daily_focus_target_minutes", v))
+        targets.body.addWidget(SettingRow("Focus time", "Minutes of focused work you aim for each day.",
+                                          self.focus_target))
+        targets.body.addWidget(divider())
+        self.task_target = QSpinBox()
+        self.task_target.setRange(1, 50)
+        self.task_target.setFixedWidth(110)
+        self.task_target.setAlignment(Qt.AlignmentFlag.AlignRight)
+        self.task_target.setValue(int(ctx.settings.get("daily_task_target")))
+        self.task_target.valueChanged.connect(lambda v: self._set("daily_task_target", v))
+        targets.body.addWidget(SettingRow("Tasks completed", "How many tasks you aim to finish each day.",
+                                          self.task_target))
+        left.addWidget(targets)
+
+        # Data -------------------------------------------------------------------
+        data = Card("Application")
+        shortcut_btn = button("Create desktop shortcut", "", "link")
+        shortcut_btn.clicked.connect(self._shortcut)
+        data.body.addWidget(SettingRow("Desktop shortcut", "Add an OBSIDIAN shortcut to your desktop.", shortcut_btn))
+        data.body.addWidget(divider())
+        folder_btn = button("Open data folder", "", "folder")
+        folder_btn.clicked.connect(lambda: os.startfile(str(data_dir())))  # noqa: S606
+        data.body.addWidget(SettingRow("Local data", str(data_dir()), folder_btn))
+        data.body.addWidget(divider())
+        data.body.addWidget(label(f"OBSIDIAN {__version__}{'' if is_frozen() else ' (source)'} · "
+                                  "Tokens are kept in Windows Credential Manager, never in the database.", "faint",
+                                  wrap=True))
+        left.addWidget(data)
+        left.addStretch(1)
+
+        # Accounts -------------------------------------------------------------
+        accounts = Card("Calendar accounts")
+        self.google = GooglePanel(ctx, hub.sync)
+        self.icloud = ICloudPanel(ctx, hub.sync)
+        self.google.changed.connect(hub.calendar_changed.emit)
+        self.icloud.changed.connect(hub.calendar_changed.emit)
+        accounts.body.addWidget(self.google)
+        accounts.body.addWidget(self.icloud)
+        right.addWidget(accounts)
+        right.addStretch(1)
+
+        hub.settings_changed.connect(self._on_setting)
+
+    def _set(self, key: str, value) -> None:
+        try:
+            self.ctx.settings.set(key, value)
+        except ValidationError as exc:
+            self.hub.toast(str(exc), "error")
+
+    def _startup(self, on: bool) -> None:
+        try:
+            self.ctx.startup.set_enabled(on)
+            self.hub.toast("OBSIDIAN will start with Windows" if on else "Startup with Windows disabled", "success")
+        except OSError as exc:
+            self.hub.toast(f"Could not change startup setting: {exc}", "error")
+            self.startup.blockSignals(True)
+            self.startup.setChecked(self.ctx.startup.is_enabled())
+            self.startup.blockSignals(False)
+
+    def _shortcut(self) -> None:
+        try:
+            create_desktop_shortcut()
+            self.hub.toast(f"Shortcut created: {shortcut_path().name}", "success")
+        except Exception as exc:  # COM/PowerShell failures
+            self.hub.toast(f"Could not create shortcut ({type(exc).__name__})", "error")
+
+    def _on_setting(self, key: str, value) -> None:
+        sw = self.toggles.get(key)
+        if sw and sw.isChecked() != bool(value):
+            sw.blockSignals(True)
+            sw.setChecked(bool(value))
+            sw.blockSignals(False)
+
+    def showEvent(self, event) -> None:
+        self._dirty = True  # account state can change elsewhere (sync errors), always re-read
+        super().showEvent(event)
+
+    def refresh(self) -> None:
+        self.startup.blockSignals(True)
+        self.startup.setChecked(self.ctx.startup.is_enabled())
+        self.startup.blockSignals(False)
+        self.google.refresh()
+        self.icloud.refresh()

@@ -1,0 +1,163 @@
+"""Application bootstrap."""
+from __future__ import annotations
+
+import argparse
+import getpass
+import hashlib
+import logging
+import sys
+import traceback
+from logging.handlers import RotatingFileHandler
+
+from obsidian import APP_NAME, __version__, config
+
+log = logging.getLogger("obsidian")
+
+
+def setup_logging() -> None:
+    log_file = config.log_dir() / "obsidian.log"
+    # A windowed (no console) exe has no stdout/stderr; route them to a file so nothing crashes.
+    if sys.stdout is None or sys.stderr is None:
+        stream = open(config.log_dir() / "stderr.log", "a", encoding="utf-8", buffering=1)  # noqa: SIM115
+        sys.stdout = sys.stdout or stream
+        sys.stderr = sys.stderr or stream
+    handlers: list[logging.Handler] = [RotatingFileHandler(log_file, maxBytes=1_000_000, backupCount=3,
+                                                           encoding="utf-8")]
+    if not config.is_frozen():
+        handlers.append(logging.StreamHandler())
+    logging.basicConfig(level=logging.INFO, handlers=handlers,
+                        format="%(asctime)s %(levelname)s %(name)s: %(message)s")
+    # Third-party HTTP/OAuth libraries can log URLs containing tokens at DEBUG; keep them quiet.
+    for noisy in ("urllib3", "requests_oauthlib", "oauthlib", "google", "caldav", "niquests"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
+
+    def excepthook(exc_type, exc, tb):
+        log.critical("Unhandled exception:\n%s", "".join(traceback.format_exception(exc_type, exc, tb)))
+    sys.excepthook = excepthook
+
+
+def parse_args(argv: list[str]) -> argparse.Namespace:
+    p = argparse.ArgumentParser(prog=APP_NAME, add_help=True)
+    p.add_argument("--minimized", action="store_true", help="started by Windows at sign-in")
+    p.add_argument("--smoke-test", type=float, metavar="SECONDS",
+                   help="diagnostics: start, write a report to the data folder and quit after SECONDS")
+    p.add_argument("--screenshot", metavar="PNG", help="diagnostics: save a screenshot of the window")
+    p.add_argument("--page", default="dashboard", help="diagnostics: page to open")
+    args, _unknown = p.parse_known_args(argv)
+    return args
+
+
+def self_check() -> str:
+    """Diagnostics for packaged builds: secure storage, bundled integrations and TLS."""
+    results = []
+    try:
+        import keyring
+
+        from obsidian.integrations.secure_store import SecureStore
+        store = SecureStore("OBSIDIAN-selftest")
+        store.set("probe", "x" * 1500)
+        ok = store.get("probe") == "x" * 1500
+        store.delete("probe")
+        ok = ok and store.get("probe") is None
+        results.append(f"keyring={'ok' if ok else 'FAIL'}:{type(keyring.get_keyring()).__name__}")
+    except Exception as exc:
+        results.append(f"keyring=FAIL:{type(exc).__name__}")
+    try:
+        import caldav  # noqa: F401
+        import google_auth_oauthlib.flow  # noqa: F401
+        import icalendar  # noqa: F401
+        results.append("integrations=ok")
+    except Exception as exc:
+        results.append(f"integrations=FAIL:{type(exc).__name__}")
+    try:
+        import requests
+        r = requests.get("https://www.googleapis.com/discovery/v1/apis?name=calendar&preferred=true", timeout=8)
+        results.append(f"tls=ok:{r.status_code}")
+    except Exception as exc:
+        results.append(f"tls=FAIL:{type(exc).__name__}")
+    return " ".join(results)
+
+
+def _instance_key() -> str:
+    try:
+        user = getpass.getuser()
+    except Exception:
+        user = "user"
+    return f"{APP_NAME}-{hashlib.sha1(user.encode()).hexdigest()[:12]}"
+
+
+def main(argv: list[str] | None = None) -> int:
+    args = parse_args(sys.argv[1:] if argv is None else argv)
+    setup_logging()
+    log.info("Starting %s %s (frozen=%s)", APP_NAME, __version__, config.is_frozen())
+
+    from PySide6.QtCore import QTimer
+    from PySide6.QtNetwork import QLocalServer, QLocalSocket
+    from PySide6.QtWidgets import QApplication, QSystemTrayIcon
+
+    from obsidian.integrations.windows import set_app_user_model_id
+
+    set_app_user_model_id()
+    app = QApplication.instance() or QApplication(sys.argv[:1])
+    app.setApplicationName(APP_NAME)
+    app.setApplicationVersion(__version__)
+    app.setQuitOnLastWindowClosed(False)
+
+    # Single instance: if OBSIDIAN is already running, ask it to show itself and exit.
+    key = _instance_key()
+    if not args.smoke_test:
+        probe = QLocalSocket()
+        probe.connectToServer(key)
+        if probe.waitForConnected(400):
+            probe.write(b"show")
+            probe.flush()
+            probe.waitForBytesWritten(400)
+            probe.disconnectFromServer()
+            log.info("Another instance is running; activated it")
+            return 0
+    server = QLocalServer()
+    if not args.smoke_test:
+        QLocalServer.removeServer(key)
+        server.listen(key)
+
+    from obsidian.context import build_context
+    from obsidian.ui import theme
+    from obsidian.ui.hub import Hub
+    from obsidian.ui.main_window import MainWindow
+
+    theme.apply(app)
+    ctx = build_context()
+    try:
+        ctx.startup.refresh_path()
+    except OSError:
+        log.warning("Could not refresh startup entry")
+    hub = Hub(ctx)
+    win = MainWindow(ctx, hub)
+    if args.page:
+        win.navigate(args.page)
+    server.newConnection.connect(lambda: (server.nextPendingConnection(), win.show_and_raise()))
+
+    start_hidden = (args.minimized and ctx.settings.get("start_minimized") and not ctx.first_run
+                    and QSystemTrayIcon.isSystemTrayAvailable())
+    if not start_hidden:
+        win.show_and_raise()
+    hub.sync.start()
+
+    if args.smoke_test:
+        def finish() -> None:
+            if args.screenshot:
+                win.grab().save(args.screenshot)
+            report = config.data_dir() / "smoke-test.txt"
+            report.write_text(
+                f"ok version={__version__} frozen={config.is_frozen()} visible={win.isVisible()} "
+                f"page={win.current_page()} tray={win.tray is not None} "
+                f"font={theme.FONT_FAMILY} db={ctx.db.path} schema={ctx.db.schema_version} "
+                f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}]\n",
+                encoding="utf-8")
+            win.quit()
+        QTimer.singleShot(int(args.smoke_test * 1000), finish)
+
+    code = app.exec()
+    ctx.close()
+    log.info("Exited with code %s", code)
+    return code

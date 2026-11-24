@@ -1,0 +1,160 @@
+# OBSIDIAN
+
+OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "Obsidian Black" design. It starts with Windows, lives in the system tray and shows your Google Calendar (the same account Notion Calendar uses). Notion Calendar doesn't need to be running.
+
+| Area | What you get |
+|---|---|
+| **Dashboard** | Live clock and date, today's primary objective, daily progress ring (objectives, focus and tasks), focus hours, completed and outstanding tasks, focus streak, upcoming appointments and a countdown to the next event |
+| **Calendar** | Read-only Google Calendar sync over OAuth 2.0, multiple calendars with per-calendar toggles, sync every 5 minutes, an offline cache, retry with backoff after failures, a reconnect prompt when access expires, and optional iCloud over CalDAV |
+| **Tasks** | Create, edit and delete tasks, with priorities (Low to Urgent), deadlines, completion tracking, filters (Open, Today, Overdue, Completed) and search |
+| **Goals** | Daily objectives with one primary objective, completion tracking, carry-over from yesterday, a 30-day history chart, a streak and a completion rate |
+| **Focus** | Pomodoro timer with custom durations; start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
+| **Analytics** | Daily and weekly focus hours, tasks completed, average session length, completion rate, streaks and a productivity history table |
+| **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
+
+---
+
+## 1. Install
+
+1. Copy `dist\OBSIDIAN.exe` to a permanent folder, for example `C:\Users\<you>\Apps\OBSIDIAN\OBSIDIAN.exe`.
+   *Choose the folder before you enable "Launch at Windows startup". If you move the exe later, OBSIDIAN updates the startup entry the next time you run it.*
+2. Double-click `OBSIDIAN.exe`. The welcome screen opens:
+   1. **Welcome**: click *Get started*.
+   2. **Connect your calendar**: see section 3. You can choose *Skip for now* and connect later in **Settings**.
+   3. **Daily goals**: set today's primary objective, your daily focus and task targets, and the focus session length. *Launch at Windows startup* and *Create desktop shortcut* are on by default.
+3. Click *Open dashboard*.
+
+The exe needs no Python, administrator rights or installer. Windows SmartScreen may warn the first time because the exe isn't code-signed. Click *More info* and then *Run anyway*.
+
+### Where data lives
+
+| What | Where |
+|---|---|
+| Tasks, goals, focus sessions, settings, calendar cache | `%LOCALAPPDATA%\OBSIDIAN\obsidian.db` (SQLite) |
+| Logs | `%LOCALAPPDATA%\OBSIDIAN\logs\` |
+| Google tokens, the OAuth client file, iCloud password | **Windows Credential Manager** (generic credentials named `OBSIDIAN`) |
+| Startup entry | `HKCU\Software\Microsoft\Windows\CurrentVersion\Run\OBSIDIAN` |
+
+### Uninstall
+
+Turn off *Launch at Windows startup* in Settings, quit from the tray menu and delete the exe. Then delete `%LOCALAPPDATA%\OBSIDIAN` and the desktop shortcut. To remove saved credentials, disconnect in Settings first, or remove the `OBSIDIAN` entries in *Control Panel → Credential Manager → Windows Credentials*.
+
+---
+
+## 2. Everyday use
+
+- **Tray icon:** click it to show or hide the window. Right-click it to start or pause focus, add a new task, sync the calendar, toggle always-on-top or quit.
+- **Closing the window** keeps OBSIDIAN running in the tray. You can change this in Settings under *Keep running when closed*. To exit completely, use **Quit** in the tray menu or press `Ctrl+Q`.
+- **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
+- **Daily progress** is the average of three parts, each capped at 100%: today's objectives completed, focus minutes against your daily target, and tasks completed against your daily target. The objectives part counts only on days that have objectives.
+- Starting a second copy of OBSIDIAN brings the running window to the front.
+
+---
+
+## 3. Connecting Google Calendar
+
+Notion Calendar shows events from your Google account. When OBSIDIAN connects to that same account, it shows the same events, read-only.
+
+Google requires every app that reads calendars to have its own OAuth client. OBSIDIAN doesn't ship a shared client, so no credentials are hard-coded. You create your own once, for free, in about five minutes:
+
+1. Open <https://console.cloud.google.com/> and create a project, for example "OBSIDIAN".
+2. **Enable the API:** go to *APIs & Services → Library*, search for **Google Calendar API** and click *Enable*.
+3. **Set up the consent screen:** go to *APIs & Services → OAuth consent screen* (called *Google Auth Platform → Branding/Audience* in the new console).
+   - User type: **External**. App name: `OBSIDIAN`. Support email and developer email: your address.
+   - Under **Test users**, add the Google address whose calendar you want to see.
+   - You don't need to add scopes on this screen. OBSIDIAN asks only for `calendar.readonly`.
+4. **Create the client:** go to *APIs & Services → Credentials → Create credentials → OAuth client ID*. For application type, choose **Desktop app** and click *Create*.
+5. Click **Download JSON**. The file is named something like `client_secret_XXXX.json`.
+6. In OBSIDIAN, open **Settings** (or the welcome screen), choose **Import client file…** and select that JSON file.
+   OBSIDIAN checks the file and stores it in Windows Credential Manager. **You can then delete the downloaded file.**
+7. Click **Connect Google**. Your browser opens, and you:
+   - sign in with the account you added as a test user,
+   - may see "Google hasn't verified this app". This is expected for your own private client, so click *Continue*,
+   - allow **View your calendars**.
+8. The browser shows *"OBSIDIAN is connected"*. OBSIDIAN syncs straight away and then every five minutes.
+
+Pick which calendars appear on the **Calendar** page using the toggles on the right. A new connection starts with the calendars that are visible in your Google or Notion Calendar.
+
+> **Weekly re-sign-in in Testing mode:** while the consent screen's publishing status is *Testing*, Google expires refresh tokens after **7 days**. OBSIDIAN then shows *"Calendar needs reconnecting"* and keeps showing cached events until you click **Reconnect**. To avoid this, set *Publishing status* to **In production** on the consent screen. For a personal app that uses only the read-only calendar scope, you can keep using it unverified.
+
+### Optional: iCloud Calendar
+
+1. Go to <https://account.apple.com>, then *Sign-In and Security → App-Specific Passwords*, and create a password called "OBSIDIAN".
+2. In **Settings → iCloud Calendar**, enter your Apple ID email and that password, then click **Connect**.
+
+OBSIDIAN checks the login against `caldav.icloud.com` before it saves anything.
+
+### Troubleshooting
+
+| Symptom | Fix |
+|---|---|
+| "This is a 'Web application' client" | Create the OAuth client as a **Desktop app** type instead. |
+| "Access blocked: app has not completed verification" | Add your Google address under **Test users** on the consent screen. |
+| "The Google Calendar API is not enabled" | Enable it in the API Library (step 2) for the same project. |
+| "Offline — showing cached events" | There's no network. OBSIDIAN retries after 30 s, 1 min, 2 min and then every 5 min. |
+| Sign-in window closed by mistake | Click **Connect Google** again. Sign-in times out after 5 minutes. |
+
+Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never written to the logs.
+
+---
+
+## 4. Security
+
+- **OAuth 2.0 with PKCE** uses the installed-app loopback flow (`google-auth-oauthlib`). The only scope requested is `https://www.googleapis.com/auth/calendar.readonly`.
+- The refresh and access tokens, the OAuth client secret and the iCloud app password are stored only in **Windows Credential Manager**, through `keyring`. Values larger than one credential blob are split into chunks. Secrets never go into SQLite, settings, logs or source code.
+- **Disconnect** deletes the local tokens and revokes the Google token. Cached events for that account are removed too.
+- All input is validated: lengths, control characters, ranges, dates, email and the structure of the client file.
+- Authentication failures are reported as "Reconnect". Network failures fall back to the offline cache and retry with backoff. Unexpected provider errors are contained, so they never crash the app.
+- `.gitignore` excludes `client_secret*.json`, token files, databases and logs.
+
+---
+
+## 5. Building from source
+
+Requirements: Windows 10/11 and Python 3.12 (`winget install Python.Python.3.12`).
+
+```powershell
+cd C:\Users\eric2\OBSIDIAN
+.\build.ps1             # creates .venv, installs requirements, generates assets, runs tests, builds
+# or double-click build.bat
+```
+
+The build produces `dist\OBSIDIAN.exe`, a single file of about 60 MB with no console window.
+
+To run from source without building:
+
+```powershell
+.\.venv\Scripts\python.exe -m obsidian       # with console logging
+.\.venv\Scripts\pythonw.exe run_obsidian.pyw  # no console
+```
+
+### Tests
+
+```powershell
+$env:QT_QPA_PLATFORM = "offscreen"
+.\.venv\Scripts\python.exe -m pytest -v
+```
+
+The suite covers storage and migrations, persistence across restarts, task, goal and settings validation, the Pomodoro engine (using a fake clock), analytics, Google client-file validation, event parsing, paging and HTTP error mapping, iCloud VEVENT parsing, sync caching with offline, auth and unexpected failures, chunking of secure-store secrets, the startup registry round-trip and Qt UI flows (onboarding, quick add, objectives, focus controls, the task dialog, close-to-tray, always-on-top, geometry and the background sync thread). The tests use an in-memory keyring and temporary databases, so they never touch your real data or credentials.
+
+To check a built exe, run `OBSIDIAN.exe --smoke-test 6 --screenshot out.png`. It launches, writes `smoke-test.txt` to the data folder and exits. The report includes a Credential Manager round-trip, imports of the bundled integrations and a TLS check. Set `OBSIDIAN_DATA_DIR` to point it at a scratch folder.
+
+### Project layout
+
+```
+obsidian/
+  app.py               bootstrap: logging, single instance, startup flags
+  context.py           composition root (wires storage, services, integrations)
+  config.py            data paths, resource paths, launch command
+  core/                models, validation, time helpers, observer
+  storage/             SQLite database + migrations, repositories
+  services/            tasks, goals, focus (Pomodoro), analytics, calendar sync, settings
+  integrations/        Google Calendar (OAuth/REST), iCloud CalDAV, secure store, Windows shell
+  ui/                  theme, icons, widgets, controllers (threads/timers), pages, onboarding, main window
+  assets/              Inter font (OFL), icon, chime
+tests/                 pytest suite
+tools/                 make_assets.py (icon/chime), ui_screens.py (render pages for review)
+OBSIDIAN.spec          PyInstaller spec      build.ps1 / build.bat   build scripts
+```
+
+The Inter typeface is © The Inter Project Authors and licensed under the SIL Open Font License (`obsidian/assets/fonts/Inter-LICENSE.txt`).

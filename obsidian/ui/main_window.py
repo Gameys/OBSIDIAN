@@ -1,0 +1,377 @@
+"""Main window: sidebar navigation, pages, system tray and window behaviour."""
+from __future__ import annotations
+
+import logging
+
+from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer
+from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtWidgets import (
+    QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QMenu, QPushButton, QStackedWidget,
+    QSystemTrayIcon, QVBoxLayout, QWidget,
+)
+
+from obsidian import APP_NAME, __version__
+from obsidian.config import resource_path
+from obsidian.context import AppContext
+from obsidian.core.timeutil import local_today
+from obsidian.integrations.windows import apply_dark_title_bar
+from obsidian.services.focus import FocusSnapshot
+from obsidian.ui import icons, theme
+from obsidian.ui.hub import Hub
+from obsidian.ui.onboarding import OnboardingView
+from obsidian.ui.pages.analytics import AnalyticsPage
+from obsidian.ui.pages.calendar import CalendarPage
+from obsidian.ui.pages.dashboard import DashboardPage
+from obsidian.ui.pages.focus import FocusPage, mmss
+from obsidian.ui.pages.goals import GoalsPage
+from obsidian.ui.pages.settings import SettingsPage
+from obsidian.ui.pages.tasks import TasksPage
+from obsidian.ui.rows import TaskDialog
+from obsidian.ui.widgets import Toast, label
+
+log = logging.getLogger(__name__)
+
+NAV = [
+    ("dashboard", "Dashboard", "dashboard"),
+    ("calendar", "Calendar", "calendar"),
+    ("tasks", "Tasks", "tasks"),
+    ("goals", "Goals", "goals"),
+    ("focus", "Focus", "focus"),
+    ("analytics", "Analytics", "analytics"),
+    ("settings", "Settings", "settings"),
+]
+
+
+def app_icon() -> QIcon:
+    ico = resource_path("assets", "obsidian.ico")
+    if ico.exists():
+        return QIcon(str(ico))
+    return QIcon(icons.pixmap("logo", 64, theme.SILVER))
+
+
+class MainWindow(QMainWindow):
+    def __init__(self, ctx: AppContext, hub: Hub) -> None:
+        super().__init__()
+        self.ctx = ctx
+        self.hub = hub
+        self._quitting = False
+        self.setWindowTitle(APP_NAME)
+        self.setWindowIcon(app_icon())
+        self.setMinimumSize(1120, 720)
+        self.resize(1360, 860)
+
+        self.root = QStackedWidget()
+        self.root.setObjectName("root")
+        self.setCentralWidget(self.root)
+
+        # main shell -----------------------------------------------------------
+        shell = QWidget()
+        shell_lay = QHBoxLayout(shell)
+        shell_lay.setContentsMargins(0, 0, 0, 0)
+        shell_lay.setSpacing(0)
+        shell_lay.addWidget(self._build_sidebar())
+        self.pages = QStackedWidget()
+        self.page_widgets = {
+            "dashboard": DashboardPage(ctx, hub),
+            "calendar": CalendarPage(ctx, hub),
+            "tasks": TasksPage(ctx, hub),
+            "goals": GoalsPage(ctx, hub),
+            "focus": FocusPage(ctx, hub),
+            "analytics": AnalyticsPage(ctx, hub),
+            "settings": SettingsPage(ctx, hub),
+        }
+        for w in self.page_widgets.values():
+            self.pages.addWidget(w)
+        shell_lay.addWidget(self.pages, 1)
+        self.root.addWidget(shell)
+
+        self.onboarding: OnboardingView | None = None
+        if ctx.first_run:
+            self.onboarding = OnboardingView(ctx, hub)
+            self.onboarding.finished.connect(self._onboarding_done)
+            self.root.addWidget(self.onboarding)
+            self.root.setCurrentWidget(self.onboarding)
+
+        self.toast = Toast(self)
+        hub._toast = self.toast.show_message
+        hub._navigate = self.navigate
+        self.navigate("dashboard")
+
+        # shortcuts
+        for i, (key, _t, _i) in enumerate(NAV, start=1):
+            QShortcut(QKeySequence(f"Ctrl+{i}"), self, activated=lambda k=key: self.navigate(k))
+        QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: TaskDialog(ctx, self).exec())
+        QShortcut(QKeySequence("Ctrl+R"), self, activated=hub.sync.sync_now)
+        QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.quit)
+
+        # tray
+        self.tray: QSystemTrayIcon | None = None
+        if QSystemTrayIcon.isSystemTrayAvailable():
+            self._build_tray()
+
+        # day rollover
+        self._today = local_today()
+        self.day_timer = QTimer(self)
+        self.day_timer.timeout.connect(self._check_day)
+        self.day_timer.start(30_000)
+
+        hub.focus.tick.connect(self._on_focus_tick)
+        hub.focus.notify.connect(self._notify)
+        hub.sync.status_changed.connect(self._on_sync_status)
+        hub.settings_changed.connect(self._on_setting)
+        self._on_focus_tick(hub.focus.snapshot())
+        self._on_sync_status(hub.sync.state, hub.sync.text)
+
+        self._geometry_timer = QTimer(self)
+        self._geometry_timer.setSingleShot(True)
+        self._geometry_timer.timeout.connect(self._save_geometry)
+        self._restore_geometry()
+        if ctx.settings.get("always_on_top"):
+            self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+
+    # ---- construction ------------------------------------------------------------
+    def _build_sidebar(self) -> QWidget:
+        side = QWidget()
+        side.setObjectName("sidebar")
+        side.setAttribute(Qt.WidgetAttribute.WA_StyledBackground, True)
+        side.setFixedWidth(236)
+        lay = QVBoxLayout(side)
+        lay.setContentsMargins(16, 26, 16, 18)
+        lay.setSpacing(4)
+        brand = QHBoxLayout()
+        brand.setContentsMargins(8, 0, 0, 0)
+        logo = QLabel()
+        logo.setPixmap(icons.pixmap("logo", 26, theme.SILVER, 1.4))
+        brand.addWidget(logo)
+        brand.addSpacing(8)
+        words = QVBoxLayout()
+        words.setSpacing(0)
+        words.addWidget(label(APP_NAME, "wordmark"))
+        words.addWidget(label("Personal command center", "wordmarkSub"))
+        brand.addLayout(words)
+        brand.addStretch(1)
+        lay.addLayout(brand)
+        lay.addSpacing(28)
+
+        self.nav_group = QButtonGroup(self)
+        self.nav_group.setExclusive(True)
+        self.nav_buttons: dict[str, QPushButton] = {}
+        for i, (key, title, icon_name) in enumerate(NAV):
+            if key == "settings":
+                lay.addStretch(1)
+            b = QPushButton("  " + title)
+            b.setObjectName("navButton")
+            b.setCheckable(True)
+            b.setCursor(Qt.CursorShape.PointingHandCursor)
+            b.setIcon(icons.icon(icon_name, theme.TEXT_2, theme.TEXT, 18))
+            b.setIconSize(QSize(18, 18))
+            b.setToolTip(f"{title}  (Ctrl+{i + 1})")
+            b.clicked.connect(lambda _=False, k=key: self.navigate(k))
+            self.nav_group.addButton(b)
+            self.nav_buttons[key] = b
+            lay.addWidget(b)
+
+        lay.addSpacing(12)
+        self.focus_chip = QPushButton("")
+        self.focus_chip.setObjectName("navButton")
+        self.focus_chip.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.focus_chip.clicked.connect(lambda: self.navigate("focus"))
+        self.focus_chip.hide()
+        lay.addWidget(self.focus_chip)
+        self.sync_label = label("", "sidebarFooter")
+        self.sync_label.setContentsMargins(12, 6, 0, 0)
+        lay.addWidget(self.sync_label)
+        ver = label(f"v{__version__}", "sidebarFooter")
+        ver.setContentsMargins(12, 2, 0, 0)
+        lay.addWidget(ver)
+        return side
+
+    def _build_tray(self) -> None:
+        self.tray = QSystemTrayIcon(app_icon(), self)
+        self.tray.setToolTip(APP_NAME)
+        menu = QMenu()
+        open_act = QAction("Open OBSIDIAN", menu)
+        open_act.triggered.connect(self.show_and_raise)
+        f = open_act.font()
+        f.setWeight(QFont.Weight.DemiBold)
+        open_act.setFont(f)
+        menu.addAction(open_act)
+        menu.addSeparator()
+        self.tray_focus = QAction("Start focus", menu)
+        self.tray_focus.triggered.connect(self.ctx.focus.toggle)
+        menu.addAction(self.tray_focus)
+        new_task = QAction("New task…", menu)
+        new_task.triggered.connect(lambda: (self.show_and_raise(), TaskDialog(self.ctx, self).exec()))
+        menu.addAction(new_task)
+        sync = QAction("Sync calendar", menu)
+        sync.triggered.connect(self.hub.sync.sync_now)
+        menu.addAction(sync)
+        menu.addSeparator()
+        self.tray_top = QAction("Always on top", menu)
+        self.tray_top.setCheckable(True)
+        self.tray_top.setChecked(bool(self.ctx.settings.get("always_on_top")))
+        self.tray_top.toggled.connect(lambda v: self.ctx.settings.set("always_on_top", v))
+        menu.addAction(self.tray_top)
+        menu.addSeparator()
+        quit_act = QAction("Quit OBSIDIAN", menu)
+        quit_act.triggered.connect(self.quit)
+        menu.addAction(quit_act)
+        self.tray_menu = menu
+        self.tray.setContextMenu(menu)
+        self.tray.activated.connect(self._tray_activated)
+        self.tray.messageClicked.connect(self.show_and_raise)
+        self.tray.show()
+
+    # ---- navigation ----------------------------------------------------------------
+    def navigate(self, key: str) -> None:
+        if key not in self.page_widgets:
+            return
+        if self.onboarding is not None and self.root.currentWidget() is self.onboarding:
+            return
+        self.pages.setCurrentWidget(self.page_widgets[key])
+        self.nav_buttons[key].setChecked(True)
+
+    def current_page(self) -> str:
+        w = self.pages.currentWidget()
+        return next(k for k, v in self.page_widgets.items() if v is w)
+
+    def _onboarding_done(self) -> None:
+        self.root.setCurrentIndex(0)
+        if self.onboarding:
+            self.onboarding.deleteLater()
+            self.onboarding = None
+        self.ctx.first_run = False
+        self.navigate("dashboard")
+        self.page_widgets["dashboard"].mark_dirty()
+        self.page_widgets["settings"].mark_dirty()
+        self.hub.sync.sync_now()
+        self.toast.show_message("Welcome to OBSIDIAN", "success")
+
+    # ---- window behaviour --------------------------------------------------------------
+    def show_and_raise(self) -> None:
+        if self.isMinimized():
+            self.showNormal()
+        else:
+            self.show()
+        self.raise_()
+        self.activateWindow()
+
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        apply_dark_title_bar(int(self.winId()))
+
+    def _tray_activated(self, reason) -> None:
+        if reason in (QSystemTrayIcon.ActivationReason.Trigger, QSystemTrayIcon.ActivationReason.DoubleClick):
+            if self.isVisible() and not self.isMinimized() and self.isActiveWindow():
+                self.hide()
+            else:
+                self.show_and_raise()
+
+    def changeEvent(self, event) -> None:
+        super().changeEvent(event)
+        if (event.type() == QEvent.Type.WindowStateChange and self.isMinimized()
+                and self.ctx.settings.get("minimize_to_tray") and self.tray):
+            QTimer.singleShot(0, self.hide)
+
+    def closeEvent(self, event: QCloseEvent) -> None:
+        self._save_geometry()
+        if not self._quitting and self.ctx.settings.get("close_to_tray") and self.tray:
+            event.ignore()
+            self.hide()
+            if not self.ctx.settings.get("tray_hint_shown"):
+                self.ctx.settings.set("tray_hint_shown", True)
+                self.tray.showMessage(APP_NAME, "OBSIDIAN is still running in the tray. Right-click the icon to quit.",
+                                      app_icon(), 4000)
+            return
+        event.accept()
+        self.quit()
+
+    def quit(self) -> None:
+        self._quitting = True
+        self._save_geometry()
+        engine = self.ctx.focus
+        if engine.elapsed() > 0:
+            engine.pause()
+            engine.reset()  # records a partial focus session
+        if self.tray:
+            self.tray.hide()
+        QApplication.quit()
+
+    def _restore_geometry(self) -> None:
+        geo = self.ctx.settings.get("window_geometry")
+        if geo:
+            try:
+                self.restoreGeometry(QByteArray.fromBase64(geo.encode()))
+            except (TypeError, ValueError):
+                pass
+        # Guard against a window restored onto a disconnected monitor.
+        screen = QApplication.screenAt(self.frameGeometry().center())
+        if screen is None and QApplication.primaryScreen():
+            avail = QApplication.primaryScreen().availableGeometry()
+            self.resize(min(self.width(), avail.width()), min(self.height(), avail.height()))
+            self.move(avail.center() - self.rect().center())
+
+    def _save_geometry(self) -> None:
+        self.ctx.settings.set("window_geometry", bytes(self.saveGeometry().toBase64()).decode())
+
+    def moveEvent(self, event) -> None:
+        super().moveEvent(event)
+        self._geometry_timer.start(800)
+
+    def resizeEvent(self, event) -> None:
+        super().resizeEvent(event)
+        self._geometry_timer.start(800)
+        if self.toast.isVisible():
+            self.toast.move((self.width() - self.toast.width()) // 2, self.height() - self.toast.height() - 28)
+
+    def set_always_on_top(self, on: bool) -> None:
+        visible = self.isVisible()
+        self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, on)
+        if visible:
+            self.show()
+        if self.tray and self.tray_top.isChecked() != on:
+            self.tray_top.blockSignals(True)
+            self.tray_top.setChecked(on)
+            self.tray_top.blockSignals(False)
+
+    # ---- hub reactions ------------------------------------------------------------------
+    def _on_setting(self, key: str, value) -> None:
+        if key == "always_on_top":
+            self.set_always_on_top(bool(value))
+
+    def _on_focus_tick(self, snap: FocusSnapshot) -> None:
+        active = snap.running or snap.started
+        if active:
+            state = "" if snap.running else " (paused)"
+            self.focus_chip.setText(f"  {snap.phase.label} · {mmss(snap.remaining)}{state}")
+            self.focus_chip.setIcon(icons.icon("focus", theme.ACCENT, theme.ACCENT, 18))
+            self.focus_chip.setIconSize(QSize(18, 18))
+        self.focus_chip.setVisible(active)
+        if self.tray:
+            self.tray_focus.setText("Pause focus" if snap.running else ("Resume focus" if snap.started else
+                                                                       f"Start {snap.phase.label.lower()}"))
+            tip = APP_NAME
+            if active:
+                tip += f" — {snap.phase.label} {mmss(snap.remaining)}"
+            self.tray.setToolTip(tip)
+
+    def _on_sync_status(self, state: str, text: str) -> None:
+        color = {"ok": theme.TEXT_3, "syncing": theme.ACCENT, "offline": theme.WARNING, "auth": theme.DANGER,
+                 "error": theme.DANGER}.get(state, theme.TEXT_3)
+        short = {"auth": "Calendar needs reconnecting", "error": "Calendar sync error"}.get(state, text)
+        self.sync_label.setText(f"● {short}" if short else "")
+        self.sync_label.setStyleSheet(f"color: {color};")
+        self.sync_label.setToolTip(text)
+        self.sync_label.setVisible(bool(short))
+
+    def _notify(self, title: str, message: str) -> None:
+        if self.tray and self.tray.supportsMessages():
+            self.tray.showMessage(title, message, app_icon(), 6000)
+        if self.isVisible():
+            self.toast.show_message(f"{title} — {message}", "success", 5000)
+
+    def _check_day(self) -> None:
+        today = local_today()
+        if today != self._today:
+            self._today = today
+            self.hub.day_changed.emit()

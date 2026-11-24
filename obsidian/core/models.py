@@ -1,0 +1,86 @@
+"""Domain models."""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from datetime import date, datetime
+
+PRIORITY_LABELS = {0: "Low", 1: "Medium", 2: "High", 3: "Urgent"}
+
+
+@dataclass
+class Task:
+    id: int
+    title: str
+    notes: str = ""
+    priority: int = 1
+    due_date: date | None = None
+    completed: bool = False
+    completed_at: datetime | None = None
+    created_at: datetime | None = None
+
+    @property
+    def priority_label(self) -> str:
+        return PRIORITY_LABELS.get(self.priority, "Medium")
+
+    def is_overdue(self, today: date) -> bool:
+        return not self.completed and self.due_date is not None and self.due_date < today
+
+
+@dataclass
+class Goal:
+    id: int
+    day: date
+    title: str
+    is_primary: bool = False
+    completed: bool = False
+    completed_at: datetime | None = None
+
+
+@dataclass
+class DayGoalSummary:
+    day: date
+    total: int
+    completed: int
+    primary_title: str | None = None
+    primary_done: bool = False
+
+    @property
+    def ratio(self) -> float:
+        return self.completed / self.total if self.total else 0.0
+
+
+@dataclass
+class FocusSession:
+    id: int
+    kind: str  # focus | short_break | long_break
+    started_at: datetime
+    ended_at: datetime
+    planned_seconds: int
+    actual_seconds: int
+    completed: bool
+    local_day: date
+
+
+@dataclass
+class CalendarInfo:
+    source: str  # "google" | "icloud"
+    calendar_id: str
+    name: str
+    color: str = "#7C9CBF"
+    enabled: bool = True
+    account: str = ""
+
+
+@dataclass
+class CalendarEvent:
+    source: str
+    calendar_id: str
+    event_id: str
+    title: str
+    start: datetime  # aware
+    end: datetime  # aware
+    all_day: bool = False
+    location: str = ""
+    link: str = ""
+    calendar_name: str = field(default="", compare=False)
+    color: str = field(default="#7C9CBF", compare=False)
