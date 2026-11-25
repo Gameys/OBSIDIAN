@@ -107,7 +107,7 @@ class SettingsPage(Page):
             ("pep_talk", "Dashboard pep talk",
              "A rotating line on the dashboard that cheers you on — or roasts you — based on today's focus."),
             ("agenda_tasks", "Calendar events as tasks",
-             "Show your agenda in Tasks so you can tick off what you actually did."),
+             "Show yesterday's and today's events in Tasks so you can tick off what you actually did."),
         ):
             sw = ToggleSwitch(bool(ctx.settings.get(key)))
             sw.toggled.connect(lambda v, k=key: ctx.settings.set(k, v))

@@ -1,7 +1,7 @@
 """Agenda as tasks: mirror calendar events into the task list so you can tick off what you actually did.
 
 Rules
-* Events from PAST_DAYS ago through FUTURE_DAYS ahead (enabled calendars only) get one task each.
+* Events from yesterday and today (enabled calendars only) get one task each.
 * Renamed/moved events update their task — unless it was already ticked off (your record wins).
 * A cancelled/deleted event removes its task only if it wasn't done; completed history is never lost.
 * Turning the option off removes unfinished event tasks and keeps the completed ones.
@@ -19,8 +19,8 @@ from obsidian.services.tasks import TaskService
 
 log = logging.getLogger(__name__)
 
-PAST_DAYS = 7
-FUTURE_DAYS = 14
+PAST_DAYS = 1    # yesterday ...
+FUTURE_DAYS = 0  # ... and today only
 
 
 def event_key(e: CalendarEvent) -> str:
@@ -80,11 +80,10 @@ class AgendaTaskLinker:
             elif not task.completed and (task.title, task.notes, task.due_date) != (title, notes, due):
                 repo.update_event_task(task.id, title, notes, due)
                 counts["updated"] += 1
-        first_day = start.date()
         for key, task in existing.items():
-            in_window = task.due_date is not None and task.due_date >= first_day
-            if key not in wanted and in_window and not task.completed:
-                repo.delete(task.id)  # the event was cancelled, moved out of range, or its calendar hidden
+            if key not in wanted and not task.completed:
+                # cancelled, moved, hidden, or no longer yesterday/today: drop it (ticked-off ones are kept)
+                repo.delete(task.id)
                 counts["removed"] += 1
         if any(counts.values()):
             log.info("Agenda tasks synced: %s", counts)

@@ -1,6 +1,8 @@
 """Tasks: create, edit, delete, prioritise, filter."""
 from __future__ import annotations
 
+from datetime import timedelta
+
 from PySide6.QtCore import QDate, Qt
 from PySide6.QtWidgets import QComboBox, QDateEdit, QHBoxLayout, QLineEdit, QVBoxLayout, QWidget
 
@@ -73,8 +75,8 @@ class TasksPage(Page):
         self.agenda_switch.toggled.connect(self._toggle_agenda)
         self.agenda_row = SettingRow(
             "Calendar events as tasks",
-            "Every event from the past week to two weeks ahead becomes a task on its day, so you can tick off "
-            "what you actually did. Missed ones show as overdue. Completed ones count toward your stats.",
+            "Yesterday's and today's events become tasks, so you can tick off what you actually did. "
+            "Missed ones from yesterday show as overdue. Completed ones count toward your stats.",
             self.agenda_switch)
         link_card.body.addWidget(self.agenda_row)
         lay.addWidget(link_card)
@@ -170,8 +172,9 @@ class TasksPage(Page):
         elif key == "overdue":
             tasks = [t for t in tasks if t.is_overdue(today)]
         elif key == "agenda":
-            tasks = sorted((t for t in tasks if t.from_calendar),
-                           key=lambda t: (t.due_date or today, t.notes, t.title))
+            yesterday = today - timedelta(days=1)
+            tasks = sorted((t for t in tasks if t.from_calendar and t.due_date and yesterday <= t.due_date <= today),
+                           key=lambda t: (t.due_date, t.notes, t.title))
         elif key == "done":
             tasks = sorted((t for t in tasks if t.completed), key=lambda t: t.completed_at or t.created_at,
                            reverse=True)
@@ -180,7 +183,7 @@ class TasksPage(Page):
             tasks = [t for t in tasks if q in t.title.lower() or q in t.notes.lower()]
         clear_layout(self.items)
         if not tasks:
-            agenda_msg = ("No calendar events in the last week or next two weeks." if self.ctx.agenda and
+            agenda_msg = ("No calendar events yesterday or today." if self.ctx.agenda and
                           self.ctx.agenda.enabled else "Turn on “Calendar events as tasks” above to see your agenda here.")
             msg = {"open": "Nothing outstanding. Add a task above.", "today": "Nothing due today.",
                    "overdue": "No overdue tasks — nicely done.", "done": "No completed tasks yet.",

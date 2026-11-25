@@ -22,37 +22,35 @@ def ev(event_id, title, day_offset, hour=10, minutes=60):
 
 
 # ---- agenda as tasks ----------------------------------------------------------------
-def test_agenda_links_events_as_tasks(ctx):
-    put_events(ctx, [ev("a", "Standup", -2), ev("b", "Gym", 0, 18), ev("c", "Review", 3),
-                     ev("far", "Too far", 40)])
+def test_agenda_links_only_yesterday_and_today(ctx):
+    put_events(ctx, [ev("old", "Two days ago", -2), ev("a", "Standup", -1), ev("b", "Gym", 0, 18),
+                     ev("c", "Tomorrow", 1), ev("far", "Too far", 40)])
     assert ctx.agenda.sync() == {"added": 0, "updated": 0, "removed": 0}  # off by default
     counts = ctx.agenda.set_enabled(True)
-    assert counts["added"] == 3  # the 40-days-ahead event is outside the window
+    assert counts["added"] == 2
     tasks = {t.title: t for t in ctx.tasks.all()}
-    assert set(tasks) == {"Standup", "Gym", "Review"}
+    assert set(tasks) == {"Standup", "Gym"}  # only yesterday and today
     assert tasks["Gym"].notes.startswith("18:00–19:00 · Work") and tasks["Gym"].from_calendar
-    # future events don't count as outstanding until their day; past ones are overdue
-    open_titles = {t.title for t in ctx.tasks.outstanding()}
-    assert open_titles == {"Standup", "Gym"}
-    assert ctx.tasks.today_summary()["overdue"] == 1
+    assert {t.title for t in ctx.tasks.outstanding()} == {"Standup", "Gym"}
+    assert ctx.tasks.today_summary()["overdue"] == 1  # yesterday's, not ticked off
 
 
 def test_agenda_follows_calendar_changes_but_keeps_completed(ctx):
-    put_events(ctx, [ev("a", "Standup", -1), ev("b", "Planning", 1)])
+    put_events(ctx, [ev("a", "Standup", -1), ev("b", "Planning", 0, 9)])
     ctx.agenda.set_enabled(True)
     done = next(t for t in ctx.tasks.all() if t.title == "Standup")
     ctx.tasks.set_completed(done.id, True)
     # completed on the event's day, not today, so graphs stay accurate
     assert done.due_date == local_today() - timedelta(days=1)
     assert ctx.tasks.get(done.id).completed_at.astimezone().date() == local_today() - timedelta(days=1)
-    # Planning renamed and moved; Standup deleted from the calendar
-    put_events(ctx, [ev("b", "Sprint planning", 2)])
+    # Planning renamed and moved later today; Standup deleted from the calendar
+    put_events(ctx, [ev("b", "Sprint planning", 0, 15)])
     counts = ctx.agenda.sync()
     assert counts == {"added": 0, "updated": 1, "removed": 0}
     titles = {t.title: t for t in ctx.tasks.all()}
     assert "Standup" in titles and titles["Standup"].completed  # history kept
-    assert titles["Sprint planning"].due_date == local_today() + timedelta(days=2)
-    put_events(ctx, [])  # Planning cancelled
+    assert titles["Sprint planning"].notes.startswith("15:00")
+    put_events(ctx, [ev("b", "Sprint planning", 2)])  # moved to the day after tomorrow: out of range
     assert ctx.agenda.sync()["removed"] == 1
     # turning it off removes unfinished event tasks, keeps completed
     put_events(ctx, [ev("x", "Call", 0)])
