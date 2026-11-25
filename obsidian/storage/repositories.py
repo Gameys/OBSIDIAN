@@ -60,7 +60,25 @@ class TaskRepository:
             completed=bool(r["completed"]),
             completed_at=_dt(r["completed_at"]),
             created_at=_dt(r["created_at"]),
+            event_key=r["event_key"] if "event_key" in r.keys() else None,
         )
+
+    # ---- calendar-linked tasks ------------------------------------------------
+    def event_tasks(self) -> dict[str, Task]:
+        rows = self.db.query("SELECT * FROM tasks WHERE event_key IS NOT NULL")
+        return {r["event_key"]: self._row(r) for r in rows}
+
+    def add_event_task(self, event_key: str, title: str, notes: str, due: date) -> None:
+        ts = to_utc_str(now_utc())
+        self.db.execute(
+            "INSERT OR IGNORE INTO tasks(title, notes, priority, due_date, created_at, updated_at, event_key)"
+            " VALUES(?,?,1,?,?,?,?)",
+            (title, notes, due.isoformat(), ts, ts, event_key),
+        )
+
+    def update_event_task(self, task_id: int, title: str, notes: str, due: date) -> None:
+        self.db.execute("UPDATE tasks SET title=?, notes=?, due_date=?, updated_at=? WHERE id=?",
+                        (title, notes, due.isoformat(), to_utc_str(now_utc()), task_id))
 
     def add(self, title: str, notes: str, priority: int, due: date | None) -> Task:
         ts = to_utc_str(now_utc())

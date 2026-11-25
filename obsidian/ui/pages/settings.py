@@ -103,6 +103,17 @@ class SettingsPage(Page):
         self.task_target.valueChanged.connect(lambda v: self._set("daily_task_target", v))
         targets.body.addWidget(SettingRow("Tasks completed", "How many tasks you aim to finish each day.",
                                           self.task_target))
+        for key, title, desc in (
+            ("pep_talk", "Dashboard pep talk",
+             "A rotating line on the dashboard that cheers you on — or roasts you — based on today's focus."),
+            ("agenda_tasks", "Calendar events as tasks",
+             "Show your agenda in Tasks so you can tick off what you actually did."),
+        ):
+            sw = ToggleSwitch(bool(ctx.settings.get(key)))
+            sw.toggled.connect(lambda v, k=key: ctx.settings.set(k, v))
+            self.toggles[key] = sw
+            targets.body.addWidget(divider())
+            targets.body.addWidget(SettingRow(title, desc, sw))
         left.addWidget(targets)
 
         # Data -------------------------------------------------------------------

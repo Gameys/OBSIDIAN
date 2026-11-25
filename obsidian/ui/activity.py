@@ -20,7 +20,8 @@ MIN_CELL = 6
 GAP = 3
 LEFT = 30   # weekday labels
 TOP = 18    # month labels
-METRICS = [("combined", "Combined"), ("focus", "Focus"), ("goals", "Goals")]
+METRICS = [("combined", "Overall"), ("focus", "Focus"), ("goals", "Goals"), ("tasks", "Tasks")]
+TARGET_KEYS = {"focus": "daily_focus_target_minutes", "tasks": "daily_task_target"}
 
 
 def describe(d: DayActivity) -> str:
@@ -34,6 +35,7 @@ def describe(d: DayActivity) -> str:
         parts.append(f"{d.goals_completed}/{d.goals_total} objectives" + (" · primary ✓" if d.primary_done else ""))
     else:
         parts.append("no objectives")
+    parts.append(f"{d.tasks_completed} task{'s' if d.tasks_completed != 1 else ''} done")
     return f"{when}\n" + "\n".join(parts)
 
 
@@ -251,9 +253,10 @@ class ActivityCard(Card):
         set_graph_style(ctx.settings)
         self.switch = SegmentBar(METRICS, metric) if selectable else None
         self.goal_spin: QSpinBox | None = None
+        self.goal_key = ""
         main: QWidget | None = self.switch
         if goal_editor and not selectable:
-            main = self._build_goal_editor(ctx)
+            main = self._build_goal_editor(ctx, metric)
         accessory = QWidget()
         acc = QHBoxLayout(accessory)
         acc.setContentsMargins(0, 0, 0, 0)
@@ -293,23 +296,26 @@ class ActivityCard(Card):
         hub.settings_changed.connect(self._on_setting)
         self.refresh()
 
-    def _build_goal_editor(self, ctx) -> QWidget:
-        """'Daily goal [ 240 min ]': how much focus counts as a full (brightest) day."""
+    def _build_goal_editor(self, ctx, metric: str) -> QWidget:
+        """'Daily goal [ 240 min ]' (focus) or '[ 5 tasks ]' (tasks): what counts as a full, brightest day."""
+        self.goal_key = TARGET_KEYS.get(metric, "daily_focus_target_minutes")
+        is_tasks = self.goal_key == "daily_task_target"
         box = QWidget()
         row = QHBoxLayout(box)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(8)
         row.addWidget(label("Daily goal", "muted"))
         spin = QSpinBox()
-        spin.setRange(15, 960)
-        spin.setSingleStep(15)
-        spin.setSuffix(" min")
+        spin.setRange(1, 50) if is_tasks else spin.setRange(15, 960)
+        spin.setSingleStep(1 if is_tasks else 15)
+        spin.setSuffix(" tasks" if is_tasks else " min")
         spin.setAlignment(Qt.AlignmentFlag.AlignRight)
         spin.setFixedWidth(104)
-        spin.setToolTip("Minutes of focus you want each day. Days that reach it show at full brightness.")
-        spin.setValue(int(ctx.settings.get("daily_focus_target_minutes")))
+        spin.setToolTip(("Tasks you want to finish each day." if is_tasks else "Minutes of focus you want each day.")
+                        + " Days that reach it show at full brightness.")
+        spin.setValue(int(ctx.settings.get(self.goal_key)))
         spin.setKeyboardTracking(False)  # save when typing is finished, not on every keystroke
-        spin.valueChanged.connect(lambda v: ctx.settings.set("daily_focus_target_minutes", v))
+        spin.valueChanged.connect(lambda v: ctx.settings.set(self.goal_key, v))
         row.addWidget(spin)
         self.goal_spin = spin
         return box
@@ -324,9 +330,9 @@ class ActivityCard(Card):
             self.graph.update()
             self.legend.update()
             return
-        if key != "daily_focus_target_minutes":
+        if key not in TARGET_KEYS.values():
             return
-        if self.goal_spin is not None and self.goal_spin.value() != int(value):
+        if self.goal_spin is not None and key == self.goal_key and self.goal_spin.value() != int(value):
             self.goal_spin.blockSignals(True)
             self.goal_spin.setValue(int(value))
             self.goal_spin.blockSignals(False)
@@ -340,17 +346,28 @@ class ActivityCard(Card):
         self.summary = self.ctx.analytics.activity(52, metric=self.metric_key)
         s = self.summary
         self.graph.set_data(s.days, self.metric_key)
-        noun = {"focus": "focus days", "goals": "days with objectives completed"}.get(self.metric_key, "active days")
+        noun = {"focus": "focus days", "goals": "days with objectives completed",
+                "tasks": "days with tasks done"}.get(self.metric_key, "active days")
         parts = [f"{s.active_days} {noun} in the last year",
                  f"current streak {s.current_streak}d", f"longest {s.longest_streak}d"]
         if self.metric_key == "focus":
             target = float(self.ctx.settings.get("daily_focus_target_minutes"))
             met = sum(1 for d in s.days if d.focus_minutes >= target)
             parts.append(f"goal of {format_hours(target)} met on {met} day{'s' if met != 1 else ''}")
-        if self.metric_key != "goals":
+        if self.metric_key == "tasks":
+            target_n = int(self.ctx.settings.get("daily_task_target"))
+            met = sum(1 for d in s.days if d.tasks_completed >= target_n)
+            parts.append(f"goal of {target_n} met on {met} day{'s' if met != 1 else ''}")
+            parts.append(f"{sum(d.tasks_completed for d in s.days)} tasks completed")
+        elif self.metric_key == "combined":
             parts.append(f"{format_hours(s.focus_minutes)} focused")
-        if self.metric_key != "focus":
-            parts.append(f"{s.goals_completed} objectives done")
+            parts.append(f"{s.goals_completed} objectives")
+            parts.append(f"{sum(d.tasks_completed for d in s.days)} tasks")
+        else:
+            if self.metric_key != "goals":
+                parts.append(f"{format_hours(s.focus_minutes)} focused")
+            if self.metric_key != "focus":
+                parts.append(f"{s.goals_completed} objectives done")
         self.stats.setText(" · ".join(parts))
         if self.graph.selected:
             self._show_day(self.graph.selected)

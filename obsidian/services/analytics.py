@@ -30,10 +30,13 @@ class DayActivity:
     primary_done: bool
     focus_score: float     # 0..1, focus minutes against the daily target
     goals_score: float     # 0..1, objectives completed / set
-    combined_score: float  # 0..1, blend of both
+    combined_score: float  # 0..1, overall: focus, objectives and tasks together
+    tasks_completed: int = 0
+    tasks_score: float = 0.0  # 0..1, tasks completed against the daily task target
 
     def score(self, metric: str) -> float:
-        return {"focus": self.focus_score, "goals": self.goals_score}.get(metric, self.combined_score)
+        return {"focus": self.focus_score, "goals": self.goals_score,
+                "tasks": self.tasks_score}.get(metric, self.combined_score)
 
 
 @dataclass
@@ -110,6 +113,7 @@ class AnalyticsService:
         start = end - timedelta(days=end.weekday()) - timedelta(weeks=weeks)
         span = (end - start).days + 1
         target = float(self.settings.get("daily_focus_target_minutes")) or 1.0
+        task_target = float(self.settings.get("daily_task_target")) or 1.0
         stats = self.history(span, end)
         goals = {g.day: g for g in self.goals.history(span, end)}
         days: list[DayActivity] = []
@@ -117,13 +121,15 @@ class AnalyticsService:
             g = goals.get(s.day)
             focus_score = min(1.0, s.focus_minutes / target)
             goals_score = (s.goals_completed / s.goals_total) if s.goals_total else 0.0
-            if focus_score == 0 and s.goals_completed == 0:
+            tasks_score = min(1.0, s.tasks_completed / task_target)
+            if focus_score == 0 and s.goals_completed == 0 and s.tasks_completed == 0:
                 combined = 0.0
-            else:
-                parts = [focus_score] + ([goals_score] if s.goals_total else [])
+            else:  # overall: focus and tasks always count; objectives only on days that had some
+                parts = [focus_score, tasks_score] + ([goals_score] if s.goals_total else [])
                 combined = sum(parts) / len(parts)
             days.append(DayActivity(s.day, s.focus_minutes, s.sessions, s.goals_total, s.goals_completed,
-                                    bool(g and g.primary_done), focus_score, goals_score, combined))
+                                    bool(g and g.primary_done), focus_score, goals_score, combined,
+                                    s.tasks_completed, tasks_score))
         active = [d.score(metric) > 0 for d in days]
         longest = run = 0
         for a in active:

@@ -1,3 +1,4 @@
+import sqlite3
 from datetime import date, timedelta
 
 from obsidian.core.timeutil import local_today
@@ -14,6 +15,34 @@ def test_database_created_and_migrated(tmp_path):
     db2 = Database(path)
     assert not db2.created  # second launch reuses existing database
     db2.close()
+
+
+def test_upgrade_from_v1_keeps_data_and_adds_event_link(tmp_path, memory_keyring):
+    """A v1 database (as shipped up to 1.7.0) upgrades in place, encrypted, without losing tasks."""
+    from obsidian.context import build_context
+    from obsidian.integrations.secure_store import SecureStore
+    from obsidian.storage.db import MIGRATIONS
+    from tests.conftest import FakeStartup
+
+    path = tmp_path / "old.db"
+    raw = sqlite3.connect(path)
+    for stmt in MIGRATIONS[0].split(";"):
+        if stmt.strip():
+            raw.execute(stmt)
+    raw.execute("INSERT INTO tasks(title, notes, priority, created_at, updated_at) "
+                "VALUES('Old task', '', 2, '2026-11-01T10:00:00Z', '2026-11-01T10:00:00Z')")
+    raw.execute("PRAGMA user_version = 1")
+    raw.commit()
+    raw.close()
+
+    ctx = build_context(path, SecureStore("up"), FakeStartup())  # encrypts + migrates v1 -> v2
+    assert ctx.db.schema_version == len(MIGRATIONS)
+    tasks = ctx.tasks.all()
+    assert [t.title for t in tasks] == ["Old task"] and tasks[0].event_key is None
+    ctx.tasks.repo.add_event_task("google|c|e1", "Linked", "", date.today())
+    ctx.tasks.repo.add_event_task("google|c|e1", "Duplicate", "", date.today())  # unique: ignored
+    assert len(ctx.tasks.repo.event_tasks()) == 1
+    ctx.close()
 
 
 def test_settings_roundtrip_persists_across_reopen(tmp_path):

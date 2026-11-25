@@ -11,6 +11,7 @@ from obsidian.core.timeutil import format_duration, format_hours, local_today, n
 from obsidian.core.validation import ValidationError
 from obsidian.ui import theme
 from obsidian.ui.hub import Hub, Page
+from obsidian.ui.pep_talk_banner import PepTalkBanner
 from obsidian.ui.rows import EventRow, TaskRow, TaskDialog, relative_day
 from obsidian.ui.widgets import (
     Card, EmptyState, PageHeader, ProgressRing, ResponsiveGrid, RoundCheck, StatTile, button, clear_layout, label,
@@ -42,6 +43,8 @@ class DashboardPage(Page):
         add.clicked.connect(lambda: TaskDialog(ctx, self.window()).exec())
         self.header.right.addWidget(add)
         lay.addWidget(self.header)
+        self.pep = PepTalkBanner(ctx, hub)
+        lay.addWidget(self.pep)
 
         self.scroll_layout = lay
         self.grid = grid = ResponsiveGrid()

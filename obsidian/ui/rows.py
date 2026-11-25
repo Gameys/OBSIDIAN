@@ -75,11 +75,19 @@ class TaskRow(QFrame):
         col.addWidget(title)
         meta = QHBoxLayout()
         meta.setSpacing(10)
-        pcolor = theme.PRIORITY_COLORS.get(task.priority, theme.ACCENT)
-        dot = Dot(pcolor, 7)
-        meta.addWidget(dot)
-        meta.addWidget(label(PRIORITY_LABELS.get(task.priority, "Medium"), "faint"))
+        if task.from_calendar:
+            # Calendar event: show its time/calendar instead of a priority
+            ic = QLabel()
+            ic.setPixmap(icons.pixmap("calendar", 12, theme.ACCENT, 2.0))
+            meta.addWidget(ic)
+            meta.addWidget(label(task.notes.splitlines()[0][:80] if task.notes else "Calendar", "faint"))
+        else:
+            pcolor = theme.PRIORITY_COLORS.get(task.priority, theme.ACCENT)
+            meta.addWidget(Dot(pcolor, 7))
+            meta.addWidget(label(PRIORITY_LABELS.get(task.priority, "Medium"), "faint"))
         text, color = due_text(task.due_date)
+        if task.from_calendar and not task.completed and task.due_date and task.due_date < local_today():
+            text = "Missed? " + text  # past event not ticked off
         if task.completed and task.completed_at:
             text, color = "Done " + task.completed_at.astimezone().strftime("%b %d, %H:%M").replace(" 0", " "), theme.TEXT_3
         if text:
@@ -88,12 +96,14 @@ class TaskRow(QFrame):
             meta.addWidget(d)
         meta.addStretch(1)
         col.addLayout(meta)
-        if task.notes and not compact:
+        if task.notes and not compact and not task.from_calendar:
             n = label(task.notes.splitlines()[0][:160], "muted")
             col.addWidget(n)
         lay.addLayout(col, 1)
+        if task.from_calendar:
+            self.setToolTip("From your calendar — tick it off if you did it")
 
-        if not compact:
+        if not compact and not task.from_calendar:
             edit = icon_button("edit", "Edit task")
             edit.clicked.connect(self._edit)
             lay.addWidget(edit)
@@ -102,7 +112,8 @@ class TaskRow(QFrame):
         lay.addWidget(delete)
 
     def mouseDoubleClickEvent(self, _e) -> None:
-        self._edit()
+        if not self.task.from_calendar:  # event tasks follow the calendar; edit the event there
+            self._edit()
 
     def _edit(self) -> None:
         TaskDialog(self.ctx, self.window(), self.task).exec()

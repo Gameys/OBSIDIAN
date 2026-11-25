@@ -36,10 +36,11 @@ def test_scores_and_streaks(ctx):
     s = ctx.analytics.activity(4)
     by_day = {d.day: d for d in s.days}
     d3, d2, d1, d0 = (by_day[today - timedelta(days=i)] for i in (3, 2, 1, 0))
-    assert d3.focus_score == pytest.approx(0.5) and d3.combined_score == pytest.approx(0.5)
+    # overall = mean(focus, tasks[, objectives if any were set])
+    assert d3.focus_score == pytest.approx(0.5) and d3.combined_score == pytest.approx(0.25)
     assert d2.focus_score == 1.0 and d2.goals_score == 0
     assert d1.goals_score == pytest.approx(0.5) and d1.focus_score == 0
-    assert d1.combined_score == pytest.approx(0.25)  # average of focus 0 and goals 0.5
+    assert d1.combined_score == pytest.approx(0.5 / 3)  # mean of focus 0, tasks 0 and goals 0.5
     assert d0.combined_score == 0
     assert s.active_days == 3 and s.current_streak == 3 and s.longest_streak == 3
     assert s.goals_completed == 1 and s.focus_minutes == pytest.approx(300)

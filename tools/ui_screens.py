@@ -126,6 +126,8 @@ def main(out_dir: str) -> None:
     seed(ctx)
     if os.environ.get("OBS_GRAPH"):
         ctx.settings.set("heatmap_style", os.environ["OBS_GRAPH"])
+    if os.environ.get("OBS_AGENDA"):
+        ctx.settings.set("agenda_tasks", True)
     hub = Hub(ctx)
     win = MainWindow(ctx, hub)
     win.resize(1360, 860)
@@ -137,6 +139,13 @@ def main(out_dir: str) -> None:
             app.processEvents()
         win.grab().save(str(out / f"{key}.png"))
         print("saved", key)
+    if os.environ.get("OBS_AGENDA"):
+        win.navigate("tasks")
+        win.page_widgets["tasks"].filter.select("agenda")
+        for _ in range(5):
+            app.processEvents()
+        win.grab().save(str(out / "tasks_agenda.png"))
+        print("saved tasks_agenda")
     for size, tag in (((980, 820), "medium"), ((440, 820), "compact")):
         win.resize(*size)
         for key in ("dashboard", "focus", "tasks", "analytics", "goals", "calendar"):

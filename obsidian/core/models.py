@@ -17,6 +17,11 @@ class Task:
     completed: bool = False
     completed_at: datetime | None = None
     created_at: datetime | None = None
+    event_key: str | None = None  # set when the task mirrors a calendar event
+
+    @property
+    def from_calendar(self) -> bool:
+        return self.event_key is not None
 
     @property
     def priority_label(self) -> str:

@@ -30,8 +30,25 @@ class Hub(QObject):
         ctx.settings.changed.connect(self.settings_changed.emit)
         self.focus.sessions_changed.connect(self.focus_sessions_changed.emit)
         self.sync.finished.connect(lambda _r: self.calendar_changed.emit())
+        # Agenda as tasks: keep event tasks in step with the calendar
+        self.calendar_changed.connect(self.sync_agenda_tasks)
+        self.day_changed.connect(self.sync_agenda_tasks)
+        ctx.settings.changed.connect(self._on_agenda_setting)
+        self.sync_agenda_tasks()  # from the cached calendar at startup
         self._toast: Callable[[str, str], None] = lambda text, kind="info": None
         self._navigate: Callable[[str], None] = lambda key: None
+
+    def sync_agenda_tasks(self) -> None:
+        if self.ctx.agenda is not None:
+            try:
+                self.ctx.agenda.sync()
+            except Exception:  # never let agenda linking break the UI
+                import logging
+                logging.getLogger(__name__).exception("Agenda task sync failed")
+
+    def _on_agenda_setting(self, key: str, value) -> None:
+        if key == "agenda_tasks" and self.ctx.agenda is not None:
+            self.ctx.agenda.sync() if value else self.ctx.agenda.unlink()
 
     def toast(self, text: str, kind: str = "info") -> None:
         self._toast(text, kind)

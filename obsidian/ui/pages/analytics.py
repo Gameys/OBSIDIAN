@@ -44,9 +44,11 @@ class AnalyticsPage(Page):
         self._place_tiles(3)
         lay.addLayout(tiles)
 
-        # Two independent year graphs: focus time, and objectives completed.
+        # Overall (focus + objectives + tasks), then the independent year graphs.
+        self.overall_activity = ActivityCard(ctx, hub, "combined", False, "Overall · focus, objectives & tasks")
         self.focus_activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months", goal_editor=True)
         self.goals_activity = ActivityCard(ctx, hub, "goals", False, "Objectives · last 12 months")
+        lay.addWidget(self.overall_activity)
         lay.addWidget(self.focus_activity)
         lay.addWidget(self.goals_activity)
 

@@ -81,6 +81,11 @@ MIGRATIONS: list[str] = [
         last_error   TEXT
     );
     """,
+    # v2: tasks can be linked to a calendar event ("agenda as tasks")
+    """
+    ALTER TABLE tasks ADD COLUMN event_key TEXT;
+    CREATE UNIQUE INDEX idx_tasks_event_key ON tasks(event_key) WHERE event_key IS NOT NULL;
+    """,
 ]
 
 

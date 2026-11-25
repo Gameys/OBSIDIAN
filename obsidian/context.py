@@ -10,6 +10,7 @@ from obsidian.integrations.google_calendar import GoogleCalendarProvider
 from obsidian.integrations.icloud_caldav import ICloudCalDAVProvider
 from obsidian.integrations.secure_store import SecureStore
 from obsidian.integrations.windows import StartupManager
+from obsidian.services.agenda_tasks import AgendaTaskLinker
 from obsidian.services.analytics import AnalyticsService
 from obsidian.services.calendar_sync import CalendarSyncService
 from obsidian.services.focus import PomodoroEngine
@@ -35,6 +36,7 @@ class AppContext:
     icloud: ICloudCalDAVProvider
     startup: StartupManager
     first_run: bool
+    agenda: AgendaTaskLinker | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -79,16 +81,19 @@ def build_context(db_path: Path | str | None = None, store: SecureStore | None =
     goals = GoalService(GoalRepository(db))
     google = GoogleCalendarProvider(store)
     icloud = ICloudCalDAVProvider(store)
+    tasks = TaskService(task_repo)
+    calendar = CalendarSyncService(CalendarRepository(db), [google, icloud])
     return AppContext(
         db=db,
         settings=settings,
-        tasks=TaskService(task_repo),
+        tasks=tasks,
         goals=goals,
         focus=PomodoroEngine(focus_repo, settings),
         analytics=AnalyticsService(focus_repo, task_repo, goals, settings),
-        calendar=CalendarSyncService(CalendarRepository(db), [google, icloud]),
+        calendar=calendar,
         google=google,
         icloud=icloud,
         startup=startup or StartupManager(),
         first_run=not settings.get("onboarded"),
+        agenda=AgendaTaskLinker(tasks, calendar, settings),
     )
