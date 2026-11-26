@@ -25,6 +25,22 @@ MOOD_STYLE = {  # (icon, colour)
 }
 
 
+def focus_state(ctx, now: datetime | None = None) -> pep_talk.FocusState:
+    """Today's focus situation (including a session in progress) for the pep talk."""
+    now = now or datetime.now().astimezone()
+    today = local_today()
+    engine = ctx.focus
+    running = engine.running and engine.phase == Phase.FOCUS
+    live = engine.elapsed() / 60 if engine.phase == Phase.FOCUS else 0.0
+    sessions = FocusRepository(ctx.db).between(today, today, kind="focus")
+    done = sum(s.actual_seconds for s in sessions) / 60
+    cutoff = now_utc() - timedelta(minutes=150)
+    recent = sum(s.actual_seconds for s in sessions if s.ended_at >= cutoff) / 60
+    return pep_talk.FocusState(now=now, focus_minutes=done + live,
+                               target_minutes=float(ctx.settings.get("daily_focus_target_minutes")),
+                               recent_minutes=recent + live, running=running)
+
+
 class PepTalkBanner(QFrame):
     def __init__(self, ctx, hub: Hub, parent: QWidget | None = None, rng: random.Random | None = None) -> None:
         super().__init__(parent)
@@ -64,18 +80,7 @@ class PepTalkBanner(QFrame):
 
     # ---- state ------------------------------------------------------------------
     def state(self, now: datetime | None = None) -> pep_talk.FocusState:
-        now = now or datetime.now().astimezone()
-        today = local_today()
-        engine = self.ctx.focus
-        running = engine.running and engine.phase == Phase.FOCUS
-        live = engine.elapsed() / 60 if engine.phase == Phase.FOCUS else 0.0
-        sessions = FocusRepository(self.ctx.db).between(today, today, kind="focus")
-        done = sum(s.actual_seconds for s in sessions) / 60
-        cutoff = now_utc() - timedelta(minutes=150)
-        recent = sum(s.actual_seconds for s in sessions if s.ended_at >= cutoff) / 60
-        return pep_talk.FocusState(now=now, focus_minutes=done + live,
-                                   target_minutes=float(self.ctx.settings.get("daily_focus_target_minutes")),
-                                   recent_minutes=recent + live, running=running)
+        return focus_state(self.ctx, now)
 
     def rotate(self, force: bool = False) -> None:
         """New phrase when forced (timer/shuffle) or when the mood has changed."""

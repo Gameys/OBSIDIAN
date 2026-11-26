@@ -354,6 +354,11 @@ QProgressBar::chunk {{
 QMenu {{ background: {PANEL_2}; border: 1px solid {BORDER_HI}; border-radius: 10px; padding: 6px; }}
 QMenu::item {{ padding: 7px 18px 7px 12px; border-radius: 6px; font-size: 13px; }}
 QMenu::item:selected {{ background: {PANEL_3}; }}
+QListWidget {{ background: {PANEL_2}; border: 1px solid {BORDER}; border-radius: 9px; padding: 4px; outline: none; }}
+QListWidget::item {{ padding: 5px 6px; border-radius: 6px; color: {TEXT}; }}
+QListWidget::item:selected {{ background: {PANEL_3}; color: {TEXT}; }}
+QListWidget::indicator {{ width: 15px; height: 15px; border-radius: 4px; border: 1px solid {BORDER_HI}; background: {PANEL}; }}
+QListWidget::indicator:checked {{ background: {ACCENT}; border-color: {ACCENT}; }}
 QMenu::item:disabled {{ color: {TEXT_3}; }}
 QMenu::separator {{ height: 1px; background: {BORDER}; margin: 5px 6px; }}
 QMenu::indicator {{ width: 14px; height: 14px; }}

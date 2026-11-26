@@ -29,7 +29,7 @@ from obsidian.ui.pages.goals import GoalsPage
 from obsidian.ui.pages.settings import SettingsPage
 from obsidian.ui.pages.tasks import TasksPage
 from obsidian.ui.rows import TaskDialog
-from obsidian.ui.widget import DesktopWidget
+from obsidian.ui.widget import DesktopWidget, WidgetManager
 from obsidian.ui.widgets import Toast, label
 
 log = logging.getLogger(__name__)
@@ -106,7 +106,7 @@ class MainWindow(QMainWindow):
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.quit)
 
         # desktop widget
-        self.widget = DesktopWidget(ctx, hub, self._open_from_widget)
+        self.widgets = WidgetManager(ctx, hub, self._open_from_widget, self)
 
         # tray
         self.tray: QSystemTrayIcon | None = None
@@ -141,6 +141,11 @@ class MainWindow(QMainWindow):
         self.apply_layout_mode(self.mode_for_width(self.width()), force=True)
         if ctx.settings.get("always_on_top"):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
+
+    @property
+    def widget(self) -> DesktopWidget:
+        """The first desktop widget (kept for callers that expect one)."""
+        return self.widgets.first
 
     # ---- construction ------------------------------------------------------------
     def _build_sidebar(self) -> QWidget:
@@ -273,11 +278,14 @@ class MainWindow(QMainWindow):
         sync.triggered.connect(self.hub.sync.sync_now)
         menu.addAction(sync)
         menu.addSeparator()
-        self.tray_widget = QAction("Show desktop widget", menu)
+        self.tray_widget = QAction("Show desktop widgets", menu)
         self.tray_widget.setCheckable(True)
         self.tray_widget.setChecked(bool(self.ctx.settings.get("widget_enabled")))
         self.tray_widget.toggled.connect(lambda v: self.ctx.settings.set("widget_enabled", v))
         menu.addAction(self.tray_widget)
+        add_widget = QAction("Add desktop widget", menu)
+        add_widget.triggered.connect(lambda: self.widgets.add())
+        menu.addAction(add_widget)
         self.tray_top = QAction("Always on top", menu)
         self.tray_top.setCheckable(True)
         self.tray_top.setChecked(bool(self.ctx.settings.get("always_on_top")))
@@ -371,9 +379,7 @@ class MainWindow(QMainWindow):
         if engine.elapsed() > 0:
             engine.pause()
             engine.reset()  # records a partial focus session
-        if self.widget.isVisible():
-            self.widget._save_position()
-        self.widget.close()
+        self.widgets.close_all()
         if self.tray:
             self.tray.hide()
         QApplication.quit()
@@ -467,9 +473,9 @@ class MainWindow(QMainWindow):
 
     def set_widget_visible(self, on: bool) -> None:
         if on:
-            self.widget.show_widget()
+            self.widgets.show_all()
         else:
-            self.widget.hide()
+            self.widgets.hide_all()
         if self.tray and self.tray_widget.isChecked() != on:
             self.tray_widget.blockSignals(True)
             self.tray_widget.setChecked(on)

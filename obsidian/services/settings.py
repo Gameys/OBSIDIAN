@@ -27,7 +27,8 @@ DEFAULTS: dict[str, Any] = {
     "tray_hint_shown": False,
     "widget_enabled": False,        # compact desktop widget visible
     "widget_on_top": False,         # True: float above windows; False: sit on the desktop layer
-    "widget_position": None,        # [x, y] of the widget's top-left corner
+    "widget_position": None,        # [x, y] of the widget's top-left corner (pre-1.9 single widget)
+    "desktop_widgets": [],          # list of widget configs: sections, x, y, w, on_top (ui/widget.py)
     "theme_preset": "obsidian",     # colour preset (see ui/theme.py PRESETS)
     "theme_overrides": {},          # {"ACCENT"|"BG"|"PANEL"|"TEXT": "#RRGGBB"}
     "app_name": "OBSIDIAN",         # display name shown everywhere in the UI

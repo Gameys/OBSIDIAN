@@ -17,7 +17,7 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Graph colours** | The contribution graphs have their own colours, separate from the theme. Choose **Classic** (green squares), Theme accent, Ocean, Sunset, Violet, Monochrome or any custom colour. Use the palette button on a graph or **Settings → Personalise → Graph colours**. Changes apply instantly |
 | **Session length** | Type any focus or break length under the timer, or tap a preset (15/25/45/60/90). The new length applies immediately when the timer is idle, otherwise from the next session |
 | **Personalise** | In **Settings → Personalise**: choose one of 7 themes (including a light one) or pick your own Accent, Background, Panel and Text colours, with a live preview. You can also rename the app and replace its logo, which changes it in the window, sidebar, tray, taskbar, widget and desktop shortcut. Click **Apply & restart**. Internally it stays `OBSIDIAN.exe` with the same data folder, so renaming never affects updates, startup or your data |
-| **Desktop widget** | Compact, draggable card on the desktop with the clock, next event, primary objective, focus timer and progress |
+| **Desktop widgets** | As many desktop cards as you like, each showing what you choose (clock, next event, upcoming events, primary objective, today's tasks, focus timer, progress, focus stats, pep talk) in the order you choose. Drag an edge or corner to resize; the contents scale. Right-click or ⚙ to customise, duplicate or remove a widget |
 | **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
 
 ---

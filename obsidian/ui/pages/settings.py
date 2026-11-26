@@ -60,26 +60,26 @@ class SettingsPage(Page):
             win.body.addWidget(SettingRow(title, desc, sw))
         left.addWidget(win)
 
-        # Desktop widget ----------------------------------------------------------
-        wcard = Card("Desktop widget")
-        for key, title, desc in (
-            ("widget_enabled", "Show desktop widget",
-             "A compact card with the clock, next event, objective, focus timer and progress. "
-             f"Drag to move; double-click to open {branding.NAME}."),
-            ("widget_on_top", "Keep widget above other windows",
-             "Off: the widget sits on the desktop behind your windows."),
-        ):
-            sw = ToggleSwitch(bool(ctx.settings.get(key)))
-            sw.toggled.connect(lambda v, k=key: ctx.settings.set(k, v))
-            self.toggles[key] = sw
-            if key != "widget_enabled":
-                wcard.body.addWidget(divider())
-            wcard.body.addWidget(SettingRow(title, desc, sw))
+        # Desktop widgets ---------------------------------------------------------
+        wcard = Card("Desktop widgets")
+        sw = ToggleSwitch(bool(ctx.settings.get("widget_enabled")))
+        sw.toggled.connect(lambda v: ctx.settings.set("widget_enabled", v))
+        self.toggles["widget_enabled"] = sw
+        wcard.body.addWidget(SettingRow(
+            "Show desktop widgets",
+            "Cards on your desktop with the things you choose. Drag to move, drag an edge or corner to resize, "
+            f"double-click to open {branding.NAME}. Right-click (or ⚙) to customise, duplicate or remove one.",
+            sw))
         wcard.body.addWidget(divider())
-        reset = button("Reset position", "", "pin")
-        reset.clicked.connect(lambda: (hub.ctx.settings.set("widget_enabled", True),
-                                       self.window().widget.reset_position()))
-        wcard.body.addWidget(SettingRow("Widget position", "Move the widget back to the top-right corner.", reset))
+        add = button("Add widget", "", "plus")
+        add.clicked.connect(lambda: self.window().widgets.add())
+        wcard.body.addWidget(SettingRow("New widget", "Each widget has its own contents, size and position.", add))
+        wcard.body.addWidget(divider())
+        reset = button("Reset positions", "", "pin")
+        reset.clicked.connect(lambda: (ctx.settings.set("widget_enabled", True),
+                                       self.window().widgets.reset_positions()))
+        wcard.body.addWidget(SettingRow("Widget positions", "Line the widgets up again in the top-right corner.",
+                                        reset))
         left.addWidget(wcard)
 
         # Daily targets ---------------------------------------------------------
