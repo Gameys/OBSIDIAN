@@ -49,8 +49,10 @@ class FocusSnapshot:
 class PomodoroEngine:
     def __init__(self, repo: FocusRepository, settings: SettingsService,
                  clock: Callable[[], float] = time.monotonic,
-                 wall_clock: Callable[[], datetime] = now_utc) -> None:
+                 wall_clock: Callable[[], datetime] = now_utc,
+                 label: Callable[[], int | None] | None = None) -> None:
         self.repo = repo
+        self._label = label or (lambda: None)  # which focus label to log the session under
         self.settings = settings
         self._clock = clock
         self._wall = wall_clock
@@ -183,6 +185,7 @@ class PomodoroEngine:
     def _record(self, completed: bool, actual: int) -> None:
         ended = self._wall()
         started = self._phase_started_wall or ended
+        label_id = self._label() if self.phase == Phase.FOCUS else None
         self.repo.add(self.phase.value, started, ended, self._duration, int(actual), completed,
-                      local_today())
+                      local_today(), label_id)
         self.session_recorded.emit()

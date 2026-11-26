@@ -303,7 +303,9 @@ class FocusSection(Section):
     def render(self, snap: FocusSnapshot):
         self.time.setText(_mmss(snap.remaining))
         state = "" if snap.running else (" · paused" if snap.started else "")
-        self.phase.setText(snap.phase.label + state)
+        current = self.ctx.labels.current if self.ctx.labels and snap.phase.value == "focus" else None
+        self.phase.setText(snap.phase.label + (f" · {current.name}" if current else "") + state)
+        self.phase.setStyleSheet(f"color: {current.color if current else theme.TEXT_3};")
         self.btn.setIcon(icons.icon("pause" if snap.running else "play", theme.TEXT, theme.ACCENT_HI, self.px(18)))
         self.bar.setValue(int(snap.progress * 1000))
 
@@ -769,6 +771,7 @@ class WidgetManager(QObject):
             sig.connect(self.refresh)
         hub.focus.tick.connect(self._render_focus)
         hub.settings_changed.connect(self._on_setting)
+        hub.labels_changed.connect(self.refresh)
 
     # ---- persistence -------------------------------------------------------------
     def _load(self) -> list[dict]:
@@ -868,5 +871,5 @@ class WidgetManager(QObject):
                 w.render_focus(snap)
 
     def _on_setting(self, key: str, _value) -> None:
-        if key.startswith("daily_"):
+        if key.startswith("daily_") or key == "focus_label_id":
             self.refresh()

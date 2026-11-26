@@ -15,11 +15,12 @@ from obsidian.services.analytics import AnalyticsService
 from obsidian.services.calendar_sync import CalendarSyncService
 from obsidian.services.focus import PomodoroEngine
 from obsidian.services.goals import GoalService
+from obsidian.services.labels import LabelService
 from obsidian.services.settings import SettingsService
 from obsidian.services.tasks import TaskService
 from obsidian.storage.db import Database, DatabaseKeyError, is_plaintext
 from obsidian.storage.repositories import (
-    CalendarRepository, FocusRepository, GoalRepository, SettingsRepository, TaskRepository,
+    CalendarRepository, FocusRepository, GoalRepository, LabelRepository, SettingsRepository, TaskRepository,
 )
 
 
@@ -37,6 +38,7 @@ class AppContext:
     startup: StartupManager
     first_run: bool
     agenda: AgendaTaskLinker | None = None
+    labels: LabelService | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -83,12 +85,13 @@ def build_context(db_path: Path | str | None = None, store: SecureStore | None =
     icloud = ICloudCalDAVProvider(store)
     tasks = TaskService(task_repo)
     calendar = CalendarSyncService(CalendarRepository(db), [google, icloud])
+    labels = LabelService(LabelRepository(db), settings)
     return AppContext(
         db=db,
         settings=settings,
         tasks=tasks,
         goals=goals,
-        focus=PomodoroEngine(focus_repo, settings),
+        focus=PomodoroEngine(focus_repo, settings, label=lambda: labels.current_id),
         analytics=AnalyticsService(focus_repo, task_repo, goals, settings),
         calendar=calendar,
         google=google,
@@ -96,4 +99,5 @@ def build_context(db_path: Path | str | None = None, store: SecureStore | None =
         startup=startup or StartupManager(),
         first_run=not settings.get("onboarded"),
         agenda=AgendaTaskLinker(tasks, calendar, settings),
+        labels=labels,
     )

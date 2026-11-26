@@ -64,6 +64,14 @@ class FocusSession:
     actual_seconds: int
     completed: bool
     local_day: date
+    label_id: int | None = None
+
+
+@dataclass
+class FocusLabel:
+    id: int
+    name: str
+    color: str
 
 
 @dataclass

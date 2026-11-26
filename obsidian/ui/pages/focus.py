@@ -11,6 +11,7 @@ from obsidian.services.focus import FocusSnapshot, Phase
 from obsidian.storage.repositories import FocusRepository
 from obsidian.ui import icons, theme
 from obsidian.ui.activity import ActivityCard
+from obsidian.ui.labels import LabelBreakdownCard, LabelPicker, dot_icon
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import (
     ResponsiveGrid,
@@ -55,7 +56,16 @@ class FocusPage(Page):
         top.addWidget(self.phases)
         top.addStretch(1)
         tl.addLayout(top)
-        tl.addSpacing(10)
+        tl.addSpacing(8)
+        label_row = QHBoxLayout()
+        label_row.addStretch(1)
+        self.label_caption = label("Focusing on", "muted")
+        label_row.addWidget(self.label_caption)
+        self.label_picker = LabelPicker(ctx, hub)
+        label_row.addWidget(self.label_picker)
+        label_row.addStretch(1)
+        tl.addLayout(label_row)
+        tl.addSpacing(6)
         ring_row = QHBoxLayout()
         ring_row.addStretch(1)
         self.ring = ProgressRing(280, 12)
@@ -171,8 +181,11 @@ class FocusPage(Page):
         grid.define("wide", 2, [("timer", 0, 0, 2, 1), ("today", 0, 1, 1, 1), ("cfg", 1, 1, 1, 1)])
         grid.define("compact", 1, [("timer", 0, 0, 1, 1), ("today", 1, 0, 1, 1)])
         grid.apply("wide")
+        self.by_label = LabelBreakdownCard(ctx, hub)
+        lay.addWidget(self.by_label)
         self.activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months", goal_editor=True)
         lay.addWidget(self.activity)
+        hub.labels_changed.connect(self.mark_dirty)
         lay.addStretch(1)
 
         self.space = QShortcut(QKeySequence(Qt.Key.Key_Space), self)
@@ -198,6 +211,9 @@ class FocusPage(Page):
         self.phases.set_labels({"short_break": "Short" if compact else "Short break",
                                 "long_break": "Long" if compact else "Long break"})
         self.length_label.setVisible(not compact)
+        self.label_caption.setVisible(not compact)
+        self.by_label.range.set_labels({"week": "Week" if compact else "This week",
+                                        "month": "30d" if compact else "30 days"})
         self._render_length()
 
     def _set_length(self, minutes: int) -> None:
@@ -283,6 +299,7 @@ class FocusPage(Page):
         sessions = FocusRepository(self.ctx.db).between(today, today, kind="focus")
         if not sessions:
             self.session_list.addWidget(label("No focus sessions yet today.", "muted"))
+        labels = {lbl.id: lbl for lbl in self.ctx.labels.all()}
         for s in reversed(sessions[-8:]):
             row = QHBoxLayout()
             row.setContentsMargins(4, 7, 4, 7)
@@ -292,6 +309,13 @@ class FocusPage(Page):
             row.addWidget(ic)
             row.addSpacing(6)
             row.addWidget(label(f"{s.started_at.astimezone():%H:%M}–{s.ended_at.astimezone():%H:%M}", "body"))
+            lbl = labels.get(s.label_id)
+            if lbl:
+                row.addSpacing(8)
+                dot = QLabel()
+                dot.setPixmap(dot_icon(lbl.color, 8).pixmap(8, 8))
+                row.addWidget(dot)
+                row.addWidget(label(lbl.name, "muted"))
             row.addStretch(1)
             row.addWidget(label(f"{round(s.actual_seconds / 60)} min" + ("" if s.completed else " · stopped"), "faint"))
             w = QWidget()

@@ -58,6 +58,13 @@ def seed(ctx) -> None:
             done = t.create(f"Archived task {i}")
             t.repo.set_completed(done.id, True, now - timedelta(days=i))
 
+    if ctx.labels is not None:  # spread the demo focus sessions over a few labels
+        ids = [ctx.labels.create(n, c).id for n, c in (("Math", "#3FA9F5"), ("Coding", "#7FB59A"),
+                                                         ("Reading", "#E39AC2"))]
+        ctx.db.execute("UPDATE focus_sessions SET label_id = CASE id % 4 WHEN 0 THEN NULL WHEN 1 THEN ? "
+                       "WHEN 2 THEN ? ELSE ? END WHERE kind = 'focus'", tuple(ids))
+        ctx.labels.select(ids[1])
+
     cr = CalendarRepository(ctx.db)
     cals = [CalendarInfo("google", "me@example.com", "Work", "#8FA6C8", True, "me@example.com"),
             CalendarInfo("google", "personal", "Personal", "#7FB59A", True, "me@example.com"),

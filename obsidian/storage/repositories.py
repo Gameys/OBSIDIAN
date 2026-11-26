@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from typing import Any, Iterable
 
-from obsidian.core.models import CalendarEvent, CalendarInfo, FocusSession, Goal, Task
+from obsidian.core.models import CalendarEvent, CalendarInfo, FocusLabel, FocusSession, Goal, Task
 from obsidian.core.timeutil import from_utc_str, now_utc, to_utc_str
 from obsidian.storage.db import Database
 
@@ -208,15 +208,16 @@ class FocusRepository:
             actual_seconds=r["actual_seconds"],
             completed=bool(r["completed"]),
             local_day=date.fromisoformat(r["local_day"]),
+            label_id=r["label_id"] if "label_id" in r.keys() else None,
         )
 
     def add(self, kind: str, started: datetime, ended: datetime, planned: int, actual: int,
-            completed: bool, local_day: date) -> FocusSession:
+            completed: bool, local_day: date, label_id: int | None = None) -> FocusSession:
         cur = self.db.execute(
             "INSERT INTO focus_sessions(kind, started_at, ended_at, planned_seconds, actual_seconds,"
-            " completed, local_day) VALUES(?,?,?,?,?,?,?)",
+            " completed, local_day, label_id) VALUES(?,?,?,?,?,?,?,?)",
             (kind, to_utc_str(started), to_utc_str(ended), planned, actual, int(completed),
-             local_day.isoformat()),
+             local_day.isoformat(), label_id),
         )
         r = self.db.query_one("SELECT * FROM focus_sessions WHERE id = ?", (cur.lastrowid,))
         return self._row(r)
@@ -232,6 +233,47 @@ class FocusRepository:
     def all_focus(self) -> list[FocusSession]:
         return [self._row(r) for r in self.db.query(
             "SELECT * FROM focus_sessions WHERE kind = 'focus' ORDER BY started_at")]
+
+    def minutes_by_label(self, start: date, end: date) -> dict[int | None, float]:
+        """Focused minutes per label (None = unlabelled) between two local days, inclusive."""
+        rows = self.db.query(
+            "SELECT label_id, SUM(actual_seconds) AS secs FROM focus_sessions"
+            " WHERE kind = 'focus' AND local_day >= ? AND local_day <= ? GROUP BY label_id",
+            (start.isoformat(), end.isoformat()))
+        return {r["label_id"]: r["secs"] / 60 for r in rows}
+
+
+class LabelRepository:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    @staticmethod
+    def _row(r) -> FocusLabel:
+        return FocusLabel(id=r["id"], name=r["name"], color=r["color"])
+
+    def all(self) -> list[FocusLabel]:
+        return [self._row(r) for r in self.db.query("SELECT * FROM focus_labels ORDER BY name COLLATE NOCASE")]
+
+    def get(self, label_id: int) -> FocusLabel | None:
+        r = self.db.query_one("SELECT * FROM focus_labels WHERE id = ?", (label_id,))
+        return self._row(r) if r else None
+
+    def find(self, name: str) -> FocusLabel | None:
+        r = self.db.query_one("SELECT * FROM focus_labels WHERE name = ? COLLATE NOCASE", (name,))
+        return self._row(r) if r else None
+
+    def add(self, name: str, color: str) -> FocusLabel:
+        cur = self.db.execute("INSERT INTO focus_labels(name, color, created_at) VALUES(?,?,?)",
+                              (name, color, to_utc_str(now_utc())))
+        return self.get(cur.lastrowid)  # type: ignore[arg-type,return-value]
+
+    def update(self, label_id: int, name: str, color: str) -> None:
+        self.db.execute("UPDATE focus_labels SET name = ?, color = ? WHERE id = ?", (name, color, label_id))
+
+    def delete(self, label_id: int) -> None:
+        with self.db.transaction() as conn:  # sessions keep their time, just lose the label
+            conn.execute("UPDATE focus_sessions SET label_id = NULL WHERE label_id = ?", (label_id,))
+            conn.execute("DELETE FROM focus_labels WHERE id = ?", (label_id,))
 
 
 class CalendarRepository:

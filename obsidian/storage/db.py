@@ -86,6 +86,17 @@ MIGRATIONS: list[str] = [
     ALTER TABLE tasks ADD COLUMN event_key TEXT;
     CREATE UNIQUE INDEX idx_tasks_event_key ON tasks(event_key) WHERE event_key IS NOT NULL;
     """,
+    # v3: focus labels ("what was I focusing on?") with colours
+    """
+    CREATE TABLE focus_labels (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        name       TEXT    NOT NULL,
+        color      TEXT    NOT NULL,
+        created_at TEXT    NOT NULL
+    );
+    CREATE UNIQUE INDEX idx_focus_labels_name ON focus_labels(name COLLATE NOCASE);
+    ALTER TABLE focus_sessions ADD COLUMN label_id INTEGER REFERENCES focus_labels(id) ON DELETE SET NULL;
+    """,
 ]
 
 
