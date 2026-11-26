@@ -139,6 +139,53 @@ def test_on_top_and_position(window, ctx, qapp):
     assert w.x() > -10000
 
 
+def test_lock_position_and_size(window, ctx, qapp):
+    from PySide6.QtCore import QEvent, QPoint, QPointF
+    from PySide6.QtGui import QMouseEvent
+    _ready(window, ctx, qapp)
+    ctx.settings.set("widget_enabled", True)
+    m = window.widgets
+    w = m.first
+    second = m.add()
+    assert not w.config["locked"] and w.lock_btn.isHidden()
+    w.set_locked(True)
+    assert w.config["locked"] and not w.lock_btn.isHidden()
+    assert ctx.settings.get("desktop_widgets")[0]["locked"] is True  # persisted
+    assert not m.all_locked  # the second one is still free
+
+    # a locked widget swallows drag/resize presses (no system move/resize starts)
+    started = []
+    if w.windowHandle():
+        w.windowHandle().startSystemMove = lambda: started.append("move")
+        w.windowHandle().startSystemResize = lambda e: started.append("resize")
+    edge = QPointF(w.width() - 3, w.height() / 2)
+    ev = QMouseEvent(QEvent.Type.MouseButtonPress, edge, edge, Qt.MouseButton.LeftButton,
+                     Qt.MouseButton.LeftButton, Qt.KeyboardModifier.NoModifier)
+    w.mousePressEvent(ev)
+    assert started == []
+    menu = w.context_menu()
+    lock_action = next(a for a in menu.actions() if a.text().startswith("Lock position"))
+    assert lock_action.isChecked()
+    assert not next(a for a in menu.actions() if a.text() == "Reset size").isEnabled()
+
+    m.lock_all(True)
+    assert m.all_locked
+    page = window.page_widgets["settings"]
+    window.navigate("settings")
+    qapp.processEvents()
+    assert page.lock_switch.isChecked()
+    page.lock_switch.click()  # unlock all from Settings
+    assert not m.all_locked and not any(x.config["locked"] for x in m.widgets)
+    w.lock_btn.click() if not w.lock_btn.isHidden() else None
+    assert not w.config["locked"]
+    m.close_widget(second)
+
+    # customise dialog round-trips the lock
+    d = W.CustomiseDialog(dict(w.config, locked=True))
+    assert d.locked.isChecked() and d.result_config()["locked"] is True
+    _ = QPoint
+
+
 def test_live_focus_render(window, ctx, qapp):
     _ready(window, ctx, qapp)
     ctx.settings.set("widget_enabled", True)

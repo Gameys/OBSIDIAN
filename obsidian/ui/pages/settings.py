@@ -75,6 +75,12 @@ class SettingsPage(Page):
         add.clicked.connect(lambda: self.window().widgets.add())
         wcard.body.addWidget(SettingRow("New widget", "Each widget has its own contents, size and position.", add))
         wcard.body.addWidget(divider())
+        self.lock_switch = ToggleSwitch(False)
+        self.lock_switch.toggled.connect(lambda v: self.window().widgets.lock_all(v))
+        wcard.body.addWidget(SettingRow(
+            "Lock widgets", "Stop all widgets from being moved or resized. Their buttons still work. "
+            "Lock or unlock a single widget from its right-click menu.", self.lock_switch))
+        wcard.body.addWidget(divider())
         reset = button("Reset positions", "", "pin")
         reset.clicked.connect(lambda: (ctx.settings.set("widget_enabled", True),
                                        self.window().widgets.reset_positions()))
@@ -213,7 +219,16 @@ class SettingsPage(Page):
         except Exception as exc:  # COM/PowerShell failures
             self.hub.toast(f"Could not create shortcut ({type(exc).__name__})", "error")
 
+    def _sync_lock_switch(self) -> None:
+        widgets = getattr(self.window(), "widgets", None)
+        if widgets is not None and self.lock_switch.isChecked() != widgets.all_locked:
+            self.lock_switch.blockSignals(True)
+            self.lock_switch.setChecked(widgets.all_locked)
+            self.lock_switch.blockSignals(False)
+
     def _on_setting(self, key: str, value) -> None:
+        if key == "desktop_widgets":
+            self._sync_lock_switch()
         sw = self.toggles.get(key)
         if sw and sw.isChecked() != bool(value):
             sw.blockSignals(True)
@@ -225,6 +240,7 @@ class SettingsPage(Page):
         super().showEvent(event)
 
     def refresh(self) -> None:
+        self._sync_lock_switch()
         self.startup.blockSignals(True)
         self.startup.setChecked(self.ctx.startup.is_enabled())
         self.startup.blockSignals(False)

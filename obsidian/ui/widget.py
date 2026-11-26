@@ -51,7 +51,7 @@ def _mmss(seconds: float) -> str:
 
 def new_config(**overrides) -> dict:
     cfg = {"id": uuid.uuid4().hex[:8], "sections": list(DEFAULT_SECTIONS), "x": None, "y": None,
-           "w": BASE_WIDTH, "on_top": False}
+           "w": BASE_WIDTH, "on_top": False, "locked": False}
     cfg.update(overrides)
     return clean_config(cfg)
 
@@ -67,7 +67,8 @@ def clean_config(raw: object) -> dict:
     x, y = (int(pos[0]), int(pos[1])) if all(isinstance(v, int) and not isinstance(v, bool) for v in pos) else (None, None)
     cid = c.get("id") if isinstance(c.get("id"), str) and c.get("id") else uuid.uuid4().hex[:8]
     return {"id": cid[:16], "sections": sections, "x": x, "y": y,
-            "w": max(MIN_WIDTH, min(MAX_WIDTH, w)), "on_top": bool(c.get("on_top", False))}
+            "w": max(MIN_WIDTH, min(MAX_WIDTH, w)), "on_top": bool(c.get("on_top", False)),
+            "locked": bool(c.get("locked", False))}
 
 
 # ======================================================================== sections
@@ -427,6 +428,9 @@ class DesktopWidget(QWidget):
         self.brand.setStyleSheet(f"color: {theme.TEXT_2};")
         head.addWidget(self.brand)
         head.addStretch(1)
+        self.lock_btn = self._icon_btn("lock", "Locked in place — click to unlock")
+        self.lock_btn.clicked.connect(lambda: self.set_locked(False))
+        head.addWidget(self.lock_btn)
         self.menu_btn = self._icon_btn("settings", "Customise this widget")
         self.menu_btn.clicked.connect(self.customise)
         head.addWidget(self.menu_btn)
@@ -445,6 +449,7 @@ class DesktopWidget(QWidget):
         self._rescale_timer.setSingleShot(True)
         self._rescale_timer.timeout.connect(self._rescale)
         self.resize(self.config["w"], 200)
+        self.lock_btn.setVisible(self.config["locked"])
         self.rebuild()
 
     # ---- construction ----------------------------------------------------------
@@ -521,11 +526,11 @@ class DesktopWidget(QWidget):
         p.fillPath(path, bg)
         p.setPen(QPen(QColor(theme.BORDER), 1))
         p.drawPath(path)
-        # subtle resize grip, bottom-right
-        p.setPen(QPen(QColor(theme.TEXT_3), 1.2))
-        w, h = self.width(), self.height()
-        for i in (4, 8):
-            p.drawLine(QPoint(w - 6 - i, h - 6), QPoint(w - 6, h - 6 - i))
+        if not self.config["locked"]:  # subtle resize grip, bottom-right
+            p.setPen(QPen(QColor(theme.TEXT_3), 1.2))
+            w, h = self.width(), self.height()
+            for i in (4, 8):
+                p.drawLine(QPoint(w - 6 - i, h - 6), QPoint(w - 6, h - 6 - i))
         p.end()
 
     def _edges(self, pos: QPoint) -> Qt.Edge:
@@ -543,6 +548,10 @@ class DesktopWidget(QWidget):
         return edges
 
     def mouseMoveEvent(self, event) -> None:
+        if self.config["locked"]:
+            self.unsetCursor()
+            super().mouseMoveEvent(event)
+            return
         e = self._edges(event.position().toPoint())
         corner_a = (Qt.Edge.LeftEdge | Qt.Edge.TopEdge, Qt.Edge.RightEdge | Qt.Edge.BottomEdge)
         corner_b = (Qt.Edge.RightEdge | Qt.Edge.TopEdge, Qt.Edge.LeftEdge | Qt.Edge.BottomEdge)
@@ -559,6 +568,9 @@ class DesktopWidget(QWidget):
         super().mouseMoveEvent(event)
 
     def mousePressEvent(self, event) -> None:
+        if self.config["locked"]:
+            event.accept()  # locked: no moving or resizing (buttons inside still work)
+            return
         if event.button() == Qt.MouseButton.LeftButton and self.windowHandle():
             edges = self._edges(event.position().toPoint())
             if edges:
@@ -582,6 +594,11 @@ class DesktopWidget(QWidget):
             act.triggered.connect(lambda _=False, f=fn: f())
             menu.addAction(act)
         menu.addSeparator()
+        lock = QAction("Lock position && size", menu)
+        lock.setCheckable(True)
+        lock.setChecked(self.config["locked"])
+        lock.toggled.connect(self.set_locked)
+        menu.addAction(lock)
         top = QAction("Keep above other windows", menu)
         top.setCheckable(True)
         top.setChecked(self.config["on_top"])
@@ -590,6 +607,7 @@ class DesktopWidget(QWidget):
         for text, fn in (("Reset size", self.reset_size), ("Move to top-right corner", self.reset_position)):
             act = QAction(text, menu)
             act.triggered.connect(lambda _=False, f=fn: f())
+            act.setEnabled(not self.config["locked"])
             menu.addAction(act)
         menu.addSeparator()
         for text, fn in (("New widget", lambda: self.manager.add()),
@@ -649,6 +667,15 @@ class DesktopWidget(QWidget):
         self.rebuild()
         self._store_geometry()
 
+    def set_locked(self, locked: bool) -> None:
+        if self.isVisible():
+            self.config.update(x=self.x(), y=self.y(), w=self.width())
+        self.config["locked"] = bool(locked)
+        self.lock_btn.setVisible(bool(locked))
+        self.unsetCursor()
+        self.update()
+        self.manager.save()
+
     def set_on_top(self, on: bool) -> None:
         self.config["on_top"] = bool(on)
         self._apply_flags(bool(on))
@@ -671,6 +698,7 @@ class DesktopWidget(QWidget):
         self.config = cfg
         if on_top_changed:
             self._apply_flags(cfg["on_top"])
+        self.lock_btn.setVisible(cfg["locked"])
         self.resize(cfg["w"], self.height())
         self.rebuild()
         self.manager.save()
@@ -716,6 +744,9 @@ class CustomiseDialog(QDialog):
         self.on_top = QCheckBox("Keep above other windows")
         self.on_top.setChecked(config["on_top"])
         lay.addWidget(self.on_top)
+        self.locked = QCheckBox("Lock position and size")
+        self.locked.setChecked(config.get("locked", False))
+        lay.addWidget(self.locked)
         self.error = label("", "errorText")
         self.error.hide()
         lay.addWidget(self.error)
@@ -743,7 +774,7 @@ class CustomiseDialog(QDialog):
 
     def result_config(self) -> dict:
         return {"sections": self.selected_sections(), "w": self.width_spin.value(),
-                "on_top": self.on_top.isChecked()}
+                "on_top": self.on_top.isChecked(), "locked": self.locked.isChecked()}
 
     def _save(self) -> None:
         if not self.selected_sections():
@@ -846,6 +877,14 @@ class WidgetManager(QObject):
     def reset_positions(self) -> None:
         for w in self.widgets:
             w.reset_position()
+
+    @property
+    def all_locked(self) -> bool:
+        return all(w.config["locked"] for w in self.widgets)
+
+    def lock_all(self, locked: bool) -> None:
+        for w in self.widgets:
+            w.set_locked(locked)
 
     def close_all(self) -> None:
         for w in self.widgets:
