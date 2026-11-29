@@ -13,12 +13,12 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Activity heatmaps** | Two separate year-long, GitHub-style contribution graphs: **Focus** and **Objectives**. Set your daily focus goal on the Focus graph; days that reach it show at full brightness, and the graph counts how many days met it. Hover a day for details, click it for a breakdown, and see streaks |
 | **Agenda as tasks** | With **Calendar events as tasks** on (Tasks page or Settings), yesterday's and today's events become tasks. Tick off what you actually did; any of yesterday's you didn't tick show as overdue. The **Agenda** filter lists them by day. Renamed, moved and cancelled events update automatically, and ticked-off ones are never removed |
 | **Tasks & overall graphs** | The Tasks page has its own year graph with your daily task target on it. Analytics adds an **Overall** graph that combines focus, objectives and tasks |
-| **Pep talk** | A line at the top of the Dashboard cheers you on or roasts you, based on today's focus against the time of day: from "feels like you don't want to pursue your dreams" to "go touch grass" after 2 hours nearly non-stop. It changes at random every 40â€“90 minutes, and immediately when your situation changes. Use â†» for another line; turn it off in Settings |
-| **Graph colours** | The contribution graphs have their own colours, separate from the theme. Choose **Classic** (green squares), Theme accent, Ocean, Sunset, Violet, Monochrome or any custom colour. Use the palette button on a graph or **Settings â†’ Personalise â†’ Graph colours**. Changes apply instantly |
-| **Focus labels** | Tag what each focus session was for (e.g. Math, Coding, Reading) using the **Focusing on** picker under the timer. **Manage labelsâ€¦** adds, renames, recolours (any colour) and deletes labels; deleting one keeps its time. The **By label** card shows where your focus went today, this week or over 30 days, and desktop widgets show the current label |
+| **Pep talk** | A line at the top of the Dashboard cheers you on or roasts you, based on today's focus against the time of day: from "feels like you don't want to pursue your dreams" to "go touch grass" after 2 hours nearly non-stop. It changes at random every 40–90 minutes, and immediately when your situation changes. Use ↻ for another line; turn it off in Settings |
+| **Graph colours** | The contribution graphs have their own colours, separate from the theme. Choose **Classic** (green squares), Theme accent, Ocean, Sunset, Violet, Monochrome or any custom colour. Use the palette button on a graph or **Settings → Personalise → Graph colours**. Changes apply instantly |
+| **Focus labels** | Tag what each focus session was for (e.g. Math, Coding, Reading) using the **Focusing on** picker under the timer. **Manage labels…** adds, renames, recolours (any colour) and deletes labels; deleting one keeps its time. The **By label** card shows where your focus went today, this week or over 30 days, and desktop widgets show the current label |
 | **Session length** | Type any focus or break length under the timer, or tap a preset (15/25/45/60/90). The new length applies immediately when the timer is idle, otherwise from the next session |
-| **Personalise** | In **Settings â†’ Personalise**: choose one of 7 themes (including a light one) or pick your own Accent, Background, Panel and Text colours, with a live preview. You can also rename the app and replace its logo, which changes it in the window, sidebar, tray, taskbar, widget and desktop shortcut. Click **Apply & restart**. Internally it stays `OBSIDIAN.exe` with the same data folder, so renaming never affects updates, startup or your data |
-| **Desktop widgets** | As many desktop cards as you like, each showing what you choose (clock, next event, upcoming events, primary objective, today's tasks, focus timer, progress, focus stats, pep talk) in the order you choose. Drag an edge or corner to resize; the contents scale. Right-click or âš™ to customise, duplicate or remove a widget, or **lock its position & size** (or use Lock widgets in Settings or the tray to lock them all) |
+| **Personalise** | In **Settings → Personalise**: choose one of 7 themes (including a light one) or pick your own Accent, Background, Panel and Text colours, with a live preview. You can also rename the app and replace its logo, which changes it in the window, sidebar, tray, taskbar, widget and desktop shortcut. Click **Apply & restart**. Internally it stays `OBSIDIAN.exe` with the same data folder, so renaming never affects updates, startup or your data |
+| **Desktop widgets** | As many desktop cards as you like, each showing what you choose (clock, next event, upcoming events, primary objective, today's tasks, focus timer, progress, focus stats, pep talk) in the order you choose. Drag an edge or corner to resize; the contents scale. Right-click or ⚙ to customise, duplicate or remove a widget, or **lock its position & size** (or use Lock widgets in Settings or the tray to lock them all) |
 | **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
 
 ---
@@ -46,7 +46,7 @@ The exe needs no Python, administrator rights or installer. Windows SmartScreen 
 
 ### Uninstall
 
-Turn off *Launch at Windows startup* in Settings, quit from the tray menu and delete the exe. Then delete `%LOCALAPPDATA%\OBSIDIAN` and the desktop shortcut. To remove saved credentials, disconnect in Settings first, or remove the `OBSIDIAN` entries in *Control Panel â†’ Credential Manager â†’ Windows Credentials*.
+Turn off *Launch at Windows startup* in Settings, quit from the tray menu and delete the exe. Then delete `%LOCALAPPDATA%\OBSIDIAN` and the desktop shortcut. To remove saved credentials, disconnect in Settings first, or remove the `OBSIDIAN` entries in *Control Panel → Credential Manager → Windows Credentials*.
 
 ---
 
@@ -54,17 +54,17 @@ Turn off *Launch at Windows startup* in Settings, quit from the tray menu and de
 
 - **Tray icon:** click it to show or hide the window. Right-click it to start or pause focus, add a new task, sync the calendar, toggle always-on-top or quit.
 - **Closing the window** keeps OBSIDIAN running in the tray. You can change this in Settings under *Keep running when closed*. To exit completely, use **Quit** in the tray menu or press `Ctrl+Q`.
-- **Resizing:** the layout adapts to the window width, down to 400Ã—480.
+- **Resizing:** the layout adapts to the window width, down to 400×480.
   - **Wide** (1180 px and up): the full layout.
-  - **Medium** (860â€“1180 px): the sidebar becomes an icon rail (hover an icon for its name) and pages reflow into two columns.
+  - **Medium** (860–1180 px): the sidebar becomes an icon rail (hover an icon for its name) and pages reflow into two columns.
   - **Compact** (under 860 px): a single column with the essentials only. Stat tiles, timer settings, secondary charts and history tables are hidden; the clock and timer get smaller; the heatmap shows only the most recent months; and rows stack vertically.
-- **Restart:** right-click the tray icon â†’ **Restart OBSIDIAN**, or use **Settings â†’ Application â†’ Restart**.
-- **Updating:** put the new build in a folder named `new` next to the exe, so the path is `â€¦\new\OBSIDIAN.exe` (this is where `pyinstaller --distpath dist\new` writes it). OBSIDIAN checks for it every minute. When it finds one, it shows **Update ready Â· Restart** in the sidebar and **Install update and restart** in the tray menu. One click swaps the exe and restarts, and your data stays put. You can also use **Settings â†’ Install updateâ€¦** to pick a new `OBSIDIAN.exe` from anywhere.
-- **Keyboard shortcuts:** `Ctrl+1`â€¦`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
-- **Desktop widget:** turn it on from the tray menu (*Show desktop widget*) or in **Settings â†’ Desktop widget**. It's a compact card with the clock, next event and countdown, your primary objective (tick it off right there), the focus timer with play and pause, and today's progress.
+- **Restart:** right-click the tray icon → **Restart OBSIDIAN**, or use **Settings → Application → Restart**.
+- **Updating:** put the new build in a folder named `new` next to the exe, so the path is `…\new\OBSIDIAN.exe` (this is where `pyinstaller --distpath dist\new` writes it). OBSIDIAN checks for it every minute. When it finds one, it shows **Update ready · Restart** in the sidebar and **Install update and restart** in the tray menu. One click swaps the exe and restarts, and your data stays put. You can also use **Settings → Install update…** to pick a new `OBSIDIAN.exe` from anywhere.
+- **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
+- **Desktop widget:** turn it on from the tray menu (*Show desktop widget*) or in **Settings → Desktop widget**. It's a compact card with the clock, next event and countdown, your primary objective (tick it off right there), the focus timer with play and pause, and today's progress.
   - **Moving it:** drag it anywhere. It remembers its position, including on other monitors.
   - **Opening OBSIDIAN:** double-click the widget.
-  - **Options:** right-click it, or use the âš™ button.
+  - **Options:** right-click it, or use the ⚙ button.
   - **Layer:** by default it sits on the desktop behind your windows. Turn on *Keep widget above other windows* to make it float on top instead.
   - **At sign-in:** the widget also appears when OBSIDIAN starts in the tray.
   - **Limits:** Windows' Win+D "show desktop" hides it until you click a window again. It can't be added to the Windows 11 Widgets board (Win+W), which only accepts Store-packaged apps.
@@ -80,14 +80,14 @@ Notion Calendar shows events from your Google account. When OBSIDIAN connects to
 Google requires every app that reads calendars to have its own OAuth client. OBSIDIAN doesn't ship a shared client, so no credentials are hard-coded. You create your own once, for free, in about five minutes:
 
 1. Open <https://console.cloud.google.com/> and create a project, for example "OBSIDIAN".
-2. **Enable the API:** go to *APIs & Services â†’ Library*, search for **Google Calendar API** and click *Enable*.
-3. **Set up the consent screen:** go to *APIs & Services â†’ OAuth consent screen* (called *Google Auth Platform â†’ Branding/Audience* in the new console).
+2. **Enable the API:** go to *APIs & Services → Library*, search for **Google Calendar API** and click *Enable*.
+3. **Set up the consent screen:** go to *APIs & Services → OAuth consent screen* (called *Google Auth Platform → Branding/Audience* in the new console).
    - User type: **External**. App name: `OBSIDIAN`. Support email and developer email: your address.
    - Under **Test users**, add the Google address whose calendar you want to see.
    - You don't need to add scopes on this screen. OBSIDIAN asks only for `calendar.readonly`.
-4. **Create the client:** go to *APIs & Services â†’ Credentials â†’ Create credentials â†’ OAuth client ID*. For application type, choose **Desktop app** and click *Create*.
+4. **Create the client:** go to *APIs & Services → Credentials → Create credentials → OAuth client ID*. For application type, choose **Desktop app** and click *Create*.
 5. Click **Download JSON**. The file is named something like `client_secret_XXXX.json`.
-6. In OBSIDIAN, open **Settings** (or the welcome screen), choose **Import client fileâ€¦** and select that JSON file.
+6. In OBSIDIAN, open **Settings** (or the welcome screen), choose **Import client file…** and select that JSON file.
    OBSIDIAN checks the file and stores it in Windows Credential Manager. **You can then delete the downloaded file.**
 7. Click **Connect Google**. Your browser opens, and you:
    - sign in with the account you added as a test user,
@@ -101,8 +101,8 @@ Pick which calendars appear on the **Calendar** page using the toggles on the ri
 
 ### Optional: iCloud Calendar
 
-1. Go to <https://account.apple.com>, then *Sign-In and Security â†’ App-Specific Passwords*, and create a password called "OBSIDIAN".
-2. In **Settings â†’ iCloud Calendar**, enter your Apple ID email and that password, then click **Connect**.
+1. Go to <https://account.apple.com>, then *Sign-In and Security → App-Specific Passwords*, and create a password called "OBSIDIAN".
+2. In **Settings → iCloud Calendar**, enter your Apple ID email and that password, then click **Connect**.
 
 OBSIDIAN checks the login against `caldav.icloud.com` before it saves anything.
 
@@ -113,7 +113,7 @@ OBSIDIAN checks the login against `caldav.icloud.com` before it saves anything.
 | "This is a 'Web application' client" | Create the OAuth client as a **Desktop app** type instead. |
 | "Access blocked: app has not completed verification" | Add your Google address under **Test users** on the consent screen. |
 | "The Google Calendar API is not enabled" | Enable it in the API Library (step 2) for the same project. |
-| "Offline â€” showing cached events" | There's no network. OBSIDIAN retries after 30 s, 1 min, 2 min and then every 5 min. |
+| "Offline — showing cached events" | There's no network. OBSIDIAN retries after 30 s, 1 min, 2 min and then every 5 min. |
 | Sign-in window closed by mistake, or Google showed an error page | Click **Cancel** in OBSIDIAN, fix the step Google mentions, then click **Connect Google** again. Sign-in times out after 3 minutes. |
 | The browser opened with the wrong Google account | While OBSIDIAN is waiting, click **Copy sign-in link** and paste it into the browser profile where you use that account. |
 
@@ -132,7 +132,7 @@ Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never writte
 
 ### Encrypted data (since v1.5.0)
 - `obsidian.db` is encrypted with **SQLCipher 4** (AES-256 per page, with HMAC-SHA512 integrity checks). A copied database file can't be read without its key.
-- The key is a random 256-bit value stored in **Windows Credential Manager** (`OBSIDIAN` â†’ `db.key`). It's saved and read back before any data is encrypted.
+- The key is a random 256-bit value stored in **Windows Credential Manager** (`OBSIDIAN` → `db.key`). It's saved and read back before any data is encrypted.
 - Existing unencrypted databases are converted on first launch. The encrypted copy is checked row count by row count before the original is removed.
 - If the key is ever lost, for example after a Windows credential reset, OBSIDIAN tells you and offers to **start fresh**. It never deletes the locked file; it renames it to `obsidian.locked-<date>.db`.
 - Older plaintext copies may remain in free disk space after conversion. **BitLocker** removes that concern entirely.
@@ -145,7 +145,7 @@ Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never writte
   - the fingerprint doesn't match,
   - the version isn't newer than the one running.
 - The bytes it verifies are exactly the bytes it installs.
-- The private signing key is stored only in the build PC's Credential Manager (`OBSIDIAN-build` â†’ `update-signing-key`). It isn't in the repo or the exe. `build.ps1` signs automatically.
+- The private signing key is stored only in the build PC's Credential Manager (`OBSIDIAN-build` → `update-signing-key`). It isn't in the repo or the exe. `build.ps1` signs automatically.
   - **Back it up:** `python tools/sign_update.py export D:\somewhere-offline\obsidian-signing.key`. If it's lost, future builds need a new key, and you install that one build manually.
 - To ship an update, put `OBSIDIAN.exe` **and** `OBSIDIAN.exe.sig` in the `new` folder next to the installed exe.
 
@@ -199,4 +199,6 @@ tools/                 make_assets.py (icon/chime), ui_screens.py (render pages 
 OBSIDIAN.spec          PyInstaller spec      build.ps1 / build.bat   build scripts
 ```
 
-The Inter typeface is Â© The Inter Project Authors and licensed under the SIL Open Font License (`obsidian/assets/fonts/Inter-LICENSE.txt`).
+OBSIDIAN is released under the [MIT License](LICENSE). Third-party components are listed in [THIRD-PARTY-NOTICES.txt](THIRD-PARTY-NOTICES.txt).
+
+The Inter typeface is © The Inter Project Authors and licensed under the SIL Open Font License (`obsidian/assets/fonts/Inter-LICENSE.txt`).
