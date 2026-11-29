@@ -2,6 +2,8 @@
 
 OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "Obsidian Black" design. It starts with Windows, lives in the system tray and shows your Google Calendar (the same account Notion Calendar uses). Notion Calendar doesn't need to be running.
 
+**[⬇ Download the latest version](https://github.com/Gameys/OBSIDIAN/releases/latest)**: the installer (`OBSIDIAN-Setup-<version>.exe`) or a portable single `.exe`. Free and open source (MIT).
+
 | Area | What you get |
 |---|---|
 | **Dashboard** | Live clock and date, today's primary objective, daily progress ring (objectives, focus and tasks), focus hours, completed and outstanding tasks, focus streak, upcoming appointments and a countdown to the next event |
@@ -48,15 +50,18 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 
 ## 1. Install
 
-1. Copy `dist\OBSIDIAN.exe` to a permanent folder, for example `C:\Users\<you>\Apps\OBSIDIAN\OBSIDIAN.exe`.
-   *Choose the folder before you enable "Launch at Windows startup". If you move the exe later, OBSIDIAN updates the startup entry the next time you run it.*
-2. Double-click `OBSIDIAN.exe`. The welcome screen opens:
+1. Go to the **[latest release](https://github.com/Gameys/OBSIDIAN/releases/latest)** and download **`OBSIDIAN-Setup-<version>.exe`**.
+2. Run it. It installs just for your Windows account (no administrator rights needed) and adds a Start menu shortcut, with optional desktop and start-at-sign-in options. It can be removed from Windows' **Apps** list like any other app.
+   *Prefer no installation? Download `OBSIDIAN-<version>-portable.exe` instead, put it in a permanent folder and run it.*
+3. OBSIDIAN opens on its welcome screen:
    1. **Welcome**: click *Get started*.
    2. **Connect your calendar**: see section 3. You can choose *Skip for now* and connect later in **Settings**.
    3. **Daily goals**: set today's primary objective, your daily focus and task targets, and the focus session length. *Launch at Windows startup* and *Create desktop shortcut* are on by default.
-3. Click *Open dashboard*.
+4. Click *Open dashboard*.
 
-The exe needs no Python, administrator rights or installer. Windows SmartScreen may warn the first time because the exe isn't code-signed. Click *More info* and then *Run anyway*.
+No Python or administrator rights are needed. Windows SmartScreen may warn the first time because the exe isn't code-signed. Click *More info* and then *Run anyway*. To check the download first, see [Verifying OBSIDIAN yourself](#5-verifying-obsidian-yourself).
+
+Later versions can be installed by running the newer installer over the old one; your data is kept.
 
 ### Where data lives
 
@@ -181,7 +186,7 @@ You don't have to trust the download. OBSIDIAN is open source and small enough t
 ### Level 1: check the download is intact
 Compare the installer's fingerprint with `SHA256SUMS.txt` from the same release:
 ```powershell
-Get-FileHash .\OBSIDIAN-Setup-1.11.0.exe -Algorithm SHA256
+Get-FileHash .\OBSIDIAN-Setup-<version>.exe -Algorithm SHA256
 ```
 This proves the file wasn't corrupted or swapped in transit. It does **not** prove what's inside.
 
@@ -243,7 +248,7 @@ cd path\to\OBSIDIAN
 # or double-click build.bat
 ```
 
-The build produces `dist\OBSIDIAN.exe`, a single file of about 60 MB with no console window.
+The build writes everything to `dist\release\`: the installer `OBSIDIAN-Setup-<version>.exe`, the portable `OBSIDIAN-<version>-portable.exe` (a single file of about 65 MB with no console window) with its update signature, `LICENSE.txt`, `THIRD-PARTY-NOTICES.txt` and `SHA256SUMS.txt`. Building the installer needs [Inno Setup](https://jrsoftware.org/isinfo.php) (`winget install JRSoftware.InnoSetup`); without it, only the portable exe is made.
 
 To run from source without building:
 
