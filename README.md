@@ -36,6 +36,10 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 
 ![Dashboard](docs/screenshots/dashboard.png)
 
+**Desktop widgets**: as many as you like, each with its own sections, size and position. Drag an edge to resize (the contents scale), and lock them in place.
+
+![Desktop widgets](docs/screenshots/widgets.png)
+
 <table>
 <tr>
 <td width="72%"><b>Analytics</b>: focus and task stats, plus the Overall, Focus and Objectives contribution graphs<br><img src="docs/screenshots/analytics.png" alt="Analytics"></td>
