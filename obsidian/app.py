@@ -162,7 +162,7 @@ def main(argv: list[str] | None = None) -> int:
 
     from obsidian.context import build_context
     from obsidian.storage.db import DatabaseKeyError, is_plaintext
-    from obsidian.ui import branding, theme
+    from obsidian.ui import branding, privacy, theme
 
     theme.apply(app)  # default look for anything shown before settings load
     try:
@@ -175,6 +175,7 @@ def main(argv: list[str] | None = None) -> int:
     # Personalisation must be active before UI modules are imported (some read colours at import).
     theme.configure(ctx.settings.get("theme_preset"), ctx.settings.get("theme_overrides"))
     branding.configure(ctx.settings)
+    privacy.configure(ctx.settings)
     theme.apply(app)
     app.setApplicationDisplayName(branding.NAME)
     app.setWindowIcon(branding.app_icon())

@@ -10,6 +10,7 @@ from PySide6.QtWidgets import QGridLayout, QHBoxLayout, QLabel, QLineEdit, QProg
 from obsidian.core.timeutil import format_duration, format_hours, local_today, now_utc
 from obsidian.core.validation import ValidationError
 from obsidian.ui import theme
+from obsidian.ui import privacy
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.pep_talk_banner import PepTalkBanner
 from obsidian.ui.rows import EventRow, TaskRow, TaskDialog, relative_day
@@ -287,10 +288,10 @@ class DashboardPage(Page):
         if nxt:
             secs = (nxt.start - now_utc()).total_seconds()
             self.next_count.setText("in " + format_duration(secs))
-            self.next_title.setText(nxt.title)
+            self.next_title.setText(privacy.mask(nxt.title))
             start, end = nxt.start.astimezone(), nxt.end.astimezone()
             day = relative_day(start.date())
-            self.next_meta.setText(f"{day} · {start:%H:%M}–{end:%H:%M} · {nxt.calendar_name}")
+            self.next_meta.setText(privacy.mask(f"{day} · {start:%H:%M}–{end:%H:%M} · {nxt.calendar_name}"))
         else:
             self.next_count.setText("Clear")
             self.next_title.setText("No upcoming events" if connected else "No calendar connected")

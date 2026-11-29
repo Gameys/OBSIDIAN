@@ -18,7 +18,7 @@ from obsidian.core.timeutil import local_today
 from obsidian.integrations import updater
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import icons, theme
-from obsidian.ui import branding
+from obsidian.ui import branding, privacy
 from obsidian.ui.hub import Hub
 from obsidian.ui.onboarding import OnboardingView
 from obsidian.ui.pages.analytics import AnalyticsPage
@@ -475,6 +475,11 @@ class MainWindow(QMainWindow):
             self.set_always_on_top(bool(value))
         elif key == "widget_enabled":
             self.set_widget_visible(bool(value))
+        elif key == "hide_emails":
+            privacy.configure(self.ctx.settings)  # re-render everything that can show an email
+            for page in self.page_widgets.values():
+                page.mark_dirty()
+            self.widgets.refresh()
 
     def set_widget_visible(self, on: bool) -> None:
         if on:

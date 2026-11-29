@@ -122,6 +122,18 @@ class SettingsPage(Page):
             targets.body.addWidget(SettingRow(title, desc, sw))
         left.addWidget(targets)
 
+        # Privacy -----------------------------------------------------------------
+        priv = Card("Privacy")
+        hide = ToggleSwitch(bool(ctx.settings.get("hide_emails")))
+        hide.toggled.connect(lambda v: ctx.settings.set("hide_emails", v))
+        self.toggles["hide_emails"] = hide
+        priv.body.addWidget(SettingRow(
+            "Hide email addresses",
+            "Masks emails everywhere they appear (calendar names, connected accounts, events, tasks and "
+            "desktop widgets), e.g. you@gmail.com becomes ••••••@gmail.com. Handy for screenshots and "
+            "screen sharing.", hide))
+        left.addWidget(priv)
+
         # Data -------------------------------------------------------------------
         data = Card("Application")
         shortcut_btn = button("Create desktop shortcut", "", "link")

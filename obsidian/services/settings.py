@@ -33,6 +33,7 @@ DEFAULTS: dict[str, Any] = {
     "theme_overrides": {},          # {"ACCENT"|"BG"|"PANEL"|"TEXT": "#RRGGBB"}
     "app_name": "OBSIDIAN",         # display name shown everywhere in the UI
     "custom_logo": False,           # use branding/logo.png instead of the built-in mark
+    "hide_emails": False,           # mask email addresses everywhere in the UI
     "focus_label_id": None,         # label the next focus session is logged under
     "agenda_tasks": False,          # mirror calendar events into the task list
     "pep_talk": True,               # rotating one-liner on the dashboard

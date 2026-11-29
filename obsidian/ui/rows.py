@@ -14,6 +14,7 @@ from obsidian.core.models import CalendarEvent, Goal, PRIORITY_LABELS, Task
 from obsidian.core.timeutil import format_duration, local_today, now_utc
 from obsidian.core.validation import ValidationError
 from obsidian.ui import icons, theme
+from obsidian.ui import privacy
 from obsidian.ui.widgets import ColorBar, Dot, RoundCheck, SegmentBar, button, icon_button, label
 
 
@@ -65,7 +66,7 @@ class TaskRow(QFrame):
 
         col = QVBoxLayout()
         col.setSpacing(3)
-        title = QLabel(task.title)
+        title = QLabel(privacy.mask(task.title))
         f = theme.font(13, QFont.Weight.Medium)
         if task.completed:
             f.setStrikeOut(True)
@@ -80,7 +81,7 @@ class TaskRow(QFrame):
             ic = QLabel()
             ic.setPixmap(icons.pixmap("calendar", 12, theme.ACCENT, 2.0))
             meta.addWidget(ic)
-            meta.addWidget(label(task.notes.splitlines()[0][:80] if task.notes else "Calendar", "faint"))
+            meta.addWidget(label(privacy.mask(task.notes.splitlines()[0][:80]) if task.notes else "Calendar", "faint"))
         else:
             pcolor = theme.PRIORITY_COLORS.get(task.priority, theme.ACCENT)
             meta.addWidget(Dot(pcolor, 7))
@@ -97,7 +98,7 @@ class TaskRow(QFrame):
         meta.addStretch(1)
         col.addLayout(meta)
         if task.notes and not compact and not task.from_calendar:
-            n = label(task.notes.splitlines()[0][:160], "muted")
+            n = label(privacy.mask(task.notes.splitlines()[0][:160]), "muted")
             col.addWidget(n)
         lay.addLayout(col, 1)
         if task.from_calendar:
@@ -149,11 +150,11 @@ class EventRow(QFrame):
         lay.addWidget(tw)
         col = QVBoxLayout()
         col.setSpacing(2)
-        t = label(event.title, "body")
+        t = label(privacy.mask(event.title), "body")
         t.setFont(theme.font(13, QFont.Weight.Medium))
         t.setWordWrap(True)
         col.addWidget(t)
-        meta = event.calendar_name + (f"  ·  {event.location}" if event.location else "")
+        meta = privacy.mask(event.calendar_name + (f"  ·  {event.location}" if event.location else ""))
         col.addWidget(label(meta, "faint"))
         lay.addLayout(col, 1)
         if show_relative and not event.all_day:

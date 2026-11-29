@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QBoxLayout, QHBoxLayout, QVBoxLayout, QWidget
 
 from obsidian.core.timeutil import local_today
 from obsidian.ui import theme
+from obsidian.ui import privacy
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import EventRow, relative_day
 from obsidian.ui.widgets import (
@@ -112,15 +113,15 @@ class CalendarPage(Page):
         for c in cals:
             if c.source != last_source:
                 last_source = c.source
-                hdr = label(f"{SOURCE_NAMES.get(c.source, c.source).upper()}  ·  {c.account}", "dayHeader")
+                hdr = label(f"{SOURCE_NAMES.get(c.source, c.source).upper()}  ·  {privacy.mask(c.account)}", "dayHeader")
                 hdr.setContentsMargins(0, 8, 0, 2)
                 self.cal_list.addWidget(hdr)
             r = QHBoxLayout()
             r.setContentsMargins(4, 4, 0, 4)
             r.setSpacing(10)
             r.addWidget(Dot(c.color, 9))
-            name = label(c.name, "body")
-            name.setToolTip(c.name)
+            name = label(privacy.mask(c.name), "body")
+            name.setToolTip(privacy.mask(c.name))
             r.addWidget(name, 1)
             sw = ToggleSwitch(c.enabled)
             sw.toggled.connect(lambda on, s=c.source, i=c.calendar_id: self._toggle(s, i, on))

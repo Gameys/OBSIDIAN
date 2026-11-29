@@ -12,6 +12,7 @@ from obsidian.integrations.base import CalendarError
 from obsidian.integrations.windows import open_url
 from obsidian.ui import icons, theme
 from obsidian.ui import branding
+from obsidian.ui import privacy
 from obsidian.ui.controllers import SyncController, run_async
 from obsidian.ui.widgets import button, label
 
@@ -135,7 +136,7 @@ class GooglePanel(_Panel):
         self.connect_btn.setText("Waiting for Google…" if self.busy else "Connect Google")
         self.disconnect_btn.setVisible(connected)
         if connected:
-            self.set_badge(g.account_label(), True)
+            self.set_badge(privacy.mask(g.account_label()), True)
             state = self.ctx.calendar.state("google")
             if self.sync and self.sync.state == "auth" and state.get("last_error"):
                 self.show_message(state["last_error"], "error")
@@ -201,7 +202,7 @@ class GooglePanel(_Panel):
     def _connected(self, account: str) -> None:
         self.busy = False
         self.cancel_btn.setEnabled(True)
-        self.show_message(f"Connected{(' as ' + account) if account else ''}.", "success")
+        self.show_message(f"Connected{(' as ' + privacy.mask(account)) if account else ''}.", "success")
         self.refresh()
         self.changed.emit()
         if self.sync:
@@ -266,7 +267,7 @@ class ICloudPanel(_Panel):
         self.form.setVisible(not connected)
         self.help_btn.setVisible(not connected)
         self.disconnect_btn.setVisible(connected)
-        self.set_badge(self.ctx.icloud.account_label() if connected else "Not connected", connected)
+        self.set_badge(privacy.mask(self.ctx.icloud.account_label()) if connected else "Not connected", connected)
 
     def _connect(self) -> None:
         user, pw = self.user.text(), self.password.text()
@@ -279,7 +280,7 @@ class ICloudPanel(_Panel):
         self.password.clear()
         self.connect_btn.setEnabled(True)
         self.connect_btn.setText("Connect")
-        self.show_message(f"Connected as {account}.", "success")
+        self.show_message(f"Connected as {privacy.mask(account)}.", "success")
         self.refresh()
         self.changed.emit()
         if self.sync:

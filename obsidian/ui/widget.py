@@ -21,6 +21,7 @@ from obsidian.core.timeutil import format_duration, format_hours, local_today, n
 from obsidian.services import pep_talk
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import branding, icons, theme
+from obsidian.ui import privacy
 from obsidian.ui.hub import Hub
 from obsidian.ui.rows import relative_day
 from obsidian.ui.widgets import Dot, RoundCheck, button, clear_layout, label
@@ -160,7 +161,7 @@ class NextEventSection(Section):
         e = self.event
         if e:
             start, end = e.start.astimezone(), e.end.astimezone()
-            self.title.setText(e.title)
+            self.title.setText(privacy.mask(e.title))
             self.meta.setText(f"{relative_day(start.date())} · {start:%H:%M}–{end:%H:%M}")
             color = e.color or theme.ACCENT
         else:
@@ -205,7 +206,7 @@ class UpcomingSection(Section):
             t = self.text(when, 12, QFont.Weight.Medium, theme.TEXT_2, wrap=False)
             t.setMinimumWidth(self.px(44))
             row.addWidget(t)
-            row.addWidget(self.text(e.title, 12), 1)
+            row.addWidget(self.text(privacy.mask(e.title), 12), 1)
             self.rows.addLayout(row)
 
 
@@ -270,7 +271,7 @@ class TasksSection(Section):
             check.clicked.connect(lambda _=False, tid=t.id: self.ctx.tasks.set_completed(tid, True))
             row.addWidget(check, 0, Qt.AlignmentFlag.AlignTop)
             color = theme.DANGER if t.is_overdue(today) else None
-            row.addWidget(self.text(t.title, 12, color=color), 1)
+            row.addWidget(self.text(privacy.mask(t.title), 12, color=color), 1)
             self.rows.addLayout(row)
         if len(tasks) > self.LIMIT:
             self.rows.addWidget(self.text(f"+{len(tasks) - self.LIMIT} more", 11, color=theme.TEXT_3))
