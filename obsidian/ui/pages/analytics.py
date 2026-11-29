@@ -8,6 +8,7 @@ from PySide6.QtWidgets import QBoxLayout, QGridLayout, QHBoxLayout, QVBoxLayout,
 
 from obsidian.core.timeutil import format_hours, local_today
 from obsidian.ui.activity import ActivityCard
+from obsidian.ui.focus_hours import FocusHoursCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.rows import relative_day
 from obsidian.ui.widgets import BarChart, Card, PageHeader, SegmentBar, StatTile, clear_layout, label, scroll_page
@@ -49,6 +50,8 @@ class AnalyticsPage(Page):
         self.focus_activity = ActivityCard(ctx, hub, "focus", False, "Focus · last 12 months", goal_editor=True)
         self.goals_activity = ActivityCard(ctx, hub, "goals", False, "Objectives · last 12 months")
         lay.addWidget(self.overall_activity)
+        self.focus_hours = FocusHoursCard(ctx, hub)
+        lay.addWidget(self.focus_hours)
         lay.addWidget(self.focus_activity)
         lay.addWidget(self.goals_activity)
 
@@ -97,6 +100,7 @@ class AnalyticsPage(Page):
         self.focus_note.setVisible(not compact)
         self.span.set_labels({"7": "7d", "14": "14d", "30": "30d"} if compact
                              else {"7": "7 days", "14": "14 days", "30": "30 days"})
+        self.focus_hours.set_compact(compact)
     @staticmethod
     def _labels(days, every: int) -> list[str]:
         n = len(days)

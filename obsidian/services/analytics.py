@@ -151,6 +151,26 @@ class AnalyticsService:
             goals_completed=sum(d.goals_completed for d in days),
         )
 
+    def focus_by_hour(self, days: int = 30, end: date | None = None) -> list[list[float]]:
+        """Focused minutes per local weekday (rows, Monday=0) and hour of day (columns 0-23).
+
+        A session's minutes are spread over the clock hours it actually covered, ending at its
+        end time, so 10:40-11:20 counts 20 min at 10:00 and 20 min at 11:00 (midnight-safe).
+        """
+        end = end or local_today()
+        start = end - timedelta(days=max(1, days) - 1)
+        grid = [[0.0] * 24 for _ in range(7)]
+        for s in self.focus.between(start, end, kind="focus"):
+            if s.actual_seconds <= 0:
+                continue
+            t1 = s.ended_at.astimezone()
+            cur = t1 - timedelta(seconds=s.actual_seconds)
+            while cur < t1:
+                nxt = min(t1, cur.replace(minute=0, second=0, microsecond=0) + timedelta(hours=1))
+                grid[cur.weekday()][cur.hour] += (nxt - cur).total_seconds() / 60
+                cur = nxt
+        return grid
+
     def focus_minutes_on(self, day: date) -> float:
         return sum(s.actual_seconds for s in self.focus.between(day, day, kind="focus")) / 60
 
