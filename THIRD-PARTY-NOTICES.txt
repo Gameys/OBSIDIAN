@@ -1,0 +1,32 @@
+OBSIDIAN includes the following third-party software. Each component is the property of its
+respective authors and is distributed under its own license, as listed below.
+
+Qt for Python (PySide6, Shiboken6) and Qt 6 libraries
+  License: GNU Lesser General Public License v3.0 (LGPL-3.0)
+  https://www.qt.io/  ·  https://doc.qt.io/qtforpython/
+  Source code: https://code.qt.io/  ·  License text: https://www.gnu.org/licenses/lgpl-3.0.txt
+  Qt is used unmodified. The Qt libraries are bundled inside OBSIDIAN.exe and are extracted to a
+  temporary folder at runtime; you can rebuild OBSIDIAN from its source code against your own
+  (modified) Qt/PySide6 using build.ps1.
+
+google-auth, google-auth-oauthlib — Apache License 2.0 — https://github.com/googleapis
+requests, requests-oauthlib, oauthlib — Apache 2.0 / ISC-style BSD — https://github.com/psf/requests
+niquests — Apache License 2.0 — https://github.com/jawah/niquests
+keyring — MIT License — https://github.com/jaraco/keyring
+caldav — Apache License 2.0 (dual-licensed GPL-3.0-or-later OR Apache-2.0; used under Apache-2.0)
+  https://github.com/python-caldav/caldav
+icalendar — BSD 2-Clause License — https://github.com/collective/icalendar
+tzdata — Apache License 2.0 — https://github.com/python/tzdata
+cryptography — Apache License 2.0 OR BSD 3-Clause — https://github.com/pyca/cryptography
+sqlcipher3 / SQLCipher Community Edition — zlib/libpng & BSD-style licenses — https://www.zetetic.net/sqlcipher/
+OpenSSL (bundled by cryptography / SQLCipher) — Apache License 2.0 — https://www.openssl.org/
+SQLite — Public domain — https://sqlite.org/
+Python — Python Software Foundation License — https://www.python.org/
+PyInstaller bootloader — GPL-2.0-or-later with the PyInstaller bootloader exception, which
+  permits distributing the bundled application under any license — https://pyinstaller.org/
+
+Inter typeface — SIL Open Font License 1.1 — © The Inter Project Authors — https://rsms.me/inter/
+  Full license text: obsidian/assets/fonts/Inter-LICENSE.txt
+
+"Google Calendar" is a trademark of Google LLC. "iCloud" is a trademark of Apple Inc.
+"Notion" is a trademark of Notion Labs, Inc. OBSIDIAN is not affiliated with or endorsed by any of them.

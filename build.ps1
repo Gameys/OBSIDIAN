@@ -29,14 +29,37 @@ if (-not $SkipTests) {
     Remove-Item Env:\QT_QPA_PLATFORM
 }
 
-Write-Host "Building OBSIDIAN.exe..."
-& $py -m PyInstaller --noconfirm --clean OBSIDIAN.spec
+$version = (& $py -c "import obsidian; print(obsidian.__version__)").Trim()
+$out = Join-Path $PSScriptRoot "dist\out"          # separate from any copy you're running
+Write-Host "Building OBSIDIAN.exe $version..."
+& $py -m PyInstaller --noconfirm --clean --distpath $out OBSIDIAN.spec
 if ($LASTEXITCODE -ne 0) { throw "PyInstaller failed" }
 
-$exe = Join-Path $PSScriptRoot "dist\OBSIDIAN.exe"
+$exe = Join-Path $out "OBSIDIAN.exe"
 Write-Host "Signing the build..."
 & $py tools\sign_update.py sign $exe
 if ($LASTEXITCODE -ne 0) { throw "signing failed (first time? run: python tools\sign_update.py init)" }
+
+# ---- downloadable release: installer + portable exe + checksums -----------------------------
+$release = Join-Path $PSScriptRoot "dist\release"
+New-Item -ItemType Directory -Force $release | Out-Null
+Get-ChildItem $release -File | Remove-Item -Force
+$iscc = @("$env:LOCALAPPDATA\Programs\Inno Setup 6\ISCC.exe", "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe",
+          "$env:ProgramFiles\Inno Setup 6\ISCC.exe") | Where-Object { Test-Path $_ } | Select-Object -First 1
+if ($iscc) {
+    Write-Host "Building the installer..."
+    & $iscc /Q "/DMyAppVersion=$version" "/DSourceDir=$out" installer\OBSIDIAN.iss
+    if ($LASTEXITCODE -ne 0) { throw "installer build failed" }
+} else {
+    Write-Warning "Inno Setup not found (winget install JRSoftware.InnoSetup) - skipping the installer."
+}
+Copy-Item $exe (Join-Path $release "OBSIDIAN-$version-portable.exe")
+Copy-Item "$exe.sig" (Join-Path $release "OBSIDIAN-$version-portable.exe.sig")
+Get-ChildItem $release -File -Filter *.exe | ForEach-Object {
+    "{0}  {1}" -f (Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower(), $_.Name
+} | Set-Content -Encoding ascii (Join-Path $release "SHA256SUMS.txt")
+
 Write-Host ""
-Write-Host "Built: $exe  ($([math]::Round((Get-Item $exe).Length / 1MB, 1)) MB) + OBSIDIAN.exe.sig"
-Write-Host "To ship it as an update, copy OBSIDIAN.exe AND OBSIDIAN.exe.sig into the 'new' folder next to the installed exe."
+Write-Host "Release $version ready in $release :"
+Get-ChildItem $release -File | ForEach-Object { "  {0,-40} {1,8:N1} MB" -f $_.Name, ($_.Length / 1MB) }
+Write-Host "To ship it as an in-app update, copy dist\out\OBSIDIAN.exe AND OBSIDIAN.exe.sig into the 'new' folder next to the installed exe."
