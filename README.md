@@ -1,5 +1,10 @@
 # OBSIDIAN
 
+[![Download](https://img.shields.io/github/v/release/Gameys/OBSIDIAN?label=download&logo=windows&style=for-the-badge&color=8FA6C8)](https://github.com/Gameys/OBSIDIAN/releases/latest)
+[![Downloads](https://img.shields.io/github/downloads/Gameys/OBSIDIAN/total?style=for-the-badge&color=3D4B63)](https://github.com/Gameys/OBSIDIAN/releases)
+[![License: MIT](https://img.shields.io/github/license/Gameys/OBSIDIAN?style=for-the-badge&color=3D4B63)](LICENSE)
+![Windows 10 | 11](https://img.shields.io/badge/Windows-10%20%7C%2011-3D4B63?style=for-the-badge)
+
 OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "Obsidian Black" design. It starts with Windows, lives in the system tray and shows your Google Calendar (the same account Notion Calendar uses). Notion Calendar doesn't need to be running.
 
 **[⬇ Download the latest version](https://github.com/Gameys/OBSIDIAN/releases/latest)**: the installer (`OBSIDIAN-Setup-<version>.exe`) or a portable single `.exe`. Free and open source (MIT).
