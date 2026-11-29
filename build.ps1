@@ -53,6 +53,8 @@ if ($iscc) {
 } else {
     Write-Warning "Inno Setup not found (winget install JRSoftware.InnoSetup) - skipping the installer."
 }
+Copy-Item LICENSE (Join-Path $release "LICENSE.txt")
+Copy-Item THIRD-PARTY-NOTICES.txt $release
 Copy-Item $exe (Join-Path $release "OBSIDIAN-$version-portable.exe")
 Copy-Item "$exe.sig" (Join-Path $release "OBSIDIAN-$version-portable.exe.sig")
 Get-ChildItem $release -File -Filter *.exe | ForEach-Object {
