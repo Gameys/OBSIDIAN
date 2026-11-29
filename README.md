@@ -151,7 +151,66 @@ Logs are in `%LOCALAPPDATA%\OBSIDIAN\logs\obsidian.log`. Tokens are never writte
 
 ---
 
-## 5. Building from source
+## 5. Verifying OBSIDIAN yourself
+
+You don't have to trust the download. OBSIDIAN is open source and small enough to check yourself, with or without an AI assistant. Pick the level of assurance you want.
+
+### Level 1: check the download is intact
+Compare the installer's fingerprint with `SHA256SUMS.txt` from the same release:
+```powershell
+Get-FileHash .\OBSIDIAN-Setup-1.11.0.exe -Algorithm SHA256
+```
+This proves the file wasn't corrupted or swapped in transit. It does **not** prove what's inside.
+
+### Level 2: review the source code
+Clone the repo and read it, or ask an AI coding assistant such as [Claude Code](https://claude.com/claude-code) to review it for you:
+```
+git clone https://github.com/Gameys/OBSIDIAN
+cd OBSIDIAN
+claude
+> Review this project for security and privacy issues. What data leaves the computer, where does it go,
+> and how are passwords, tokens and the database protected? Point out anything suspicious.
+```
+
+The parts worth reading closely:
+
+| File | What it does |
+|---|---|
+| `obsidian/integrations/google_calendar.py` | Everything sent to Google: OAuth sign-in (read-only scope) and reading calendar events |
+| `obsidian/integrations/icloud_caldav.py` | Everything sent to iCloud (only if you connect it) |
+| `obsidian/integrations/secure_store.py` | How tokens and passwords are kept in Windows Credential Manager |
+| `obsidian/storage/db.py` | Database encryption (SQLCipher) and the plaintext-to-encrypted conversion |
+| `obsidian/integrations/updater.py`, `update_signing.py` | How updates are verified before installing |
+| `obsidian/integrations/windows.py` | Startup entry, desktop shortcut, title-bar colours |
+
+**Every place the app goes online** is in that list. You can confirm it with one search:
+```powershell
+Select-String -Path obsidian\*.py, obsidian\*\*.py, obsidian\*\*\*.py -Pattern "requests\.|urlopen|https://|DAVClient|AuthorizedSession|webbrowser"
+```
+The only matches are:
+- Google sign-in, calendar reading and token revoke on disconnect
+- iCloud CalDAV
+- links you click
+- a temporary sign-in listener on `127.0.0.1`
+- a connectivity check that only runs in the diagnostic `--smoke-test` mode
+
+There's no analytics, telemetry or "phone home".
+
+### Level 3: run the tests
+```powershell
+py -3.12 -m venv .venv; .\.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:QT_QPA_PLATFORM = "offscreen"; .\.venv\Scripts\python.exe -m pytest -q
+```
+The suite (about 140 tests) shows the security behaviour working: input validation, the encrypted database being unreadable without its key, tampered or unsigned updates being rejected, tokens stored only in the credential store, and no secrets in the source tree.
+
+### Level 4: build it yourself (strongest)
+Reviewing the source proves what the source does, but not that a downloaded `.exe` was built from it. PyInstaller builds aren't byte-for-byte reproducible, so your build won't match the published checksum exactly. For full assurance, **build your own exe** from the code you reviewed (see the next section). Then you don't need to trust the published download at all.
+
+> An AI or human review is a strong check, not a guarantee. If you find something wrong, please open an issue.
+
+---
+
+## 6. Building from source
 
 Requirements: Windows 10/11 and Python 3.12 (`winget install Python.Python.3.12`).
 
