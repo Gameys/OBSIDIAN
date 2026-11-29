@@ -23,6 +23,29 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 
 ---
 
+## Screenshots
+
+**Dashboard**: clock, next event, primary objective, daily progress, stats, upcoming appointments, today's tasks and the pep talk
+
+![Dashboard](docs/screenshots/dashboard.png)
+
+<table>
+<tr>
+<td width="72%"><b>Analytics</b>: focus and task stats, plus the Overall, Focus and Objectives contribution graphs<br><img src="docs/screenshots/analytics.png" alt="Analytics"></td>
+<td width="28%"><b>Focus</b> (compact window): timer, focus labels and the By label breakdown<br><img src="docs/screenshots/focus-compact.png" alt="Focus page in a compact window"></td>
+</tr>
+</table>
+
+**Goals**: daily objectives, completion, streak and a year of history
+
+![Goals](docs/screenshots/goals.png)
+
+**Settings**: Windows behaviour, desktop widgets, and personalisation (themes, your own colours, graph colours, name and logo)
+
+![Settings](docs/screenshots/settings.png)
+
+---
+
 ## 1. Install
 
 1. Copy `dist\OBSIDIAN.exe` to a permanent folder, for example `C:\Users\<you>\Apps\OBSIDIAN\OBSIDIAN.exe`.
