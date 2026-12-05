@@ -9,9 +9,9 @@ from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, 
 
 from obsidian.config import resource_path
 from obsidian.context import AppContext
-from obsidian.core.timeutil import now_utc
+from obsidian.core.timeutil import duration_text, now_utc
 from obsidian.services.calendar_sync import RETRY_DELAYS_SECONDS, SYNC_INTERVAL_SECONDS, SyncReport
-from obsidian.services.focus import FocusSnapshot, Phase
+from obsidian.services.focus import FocusSnapshot, Phase, phase_seconds
 
 log = logging.getLogger(__name__)
 
@@ -193,9 +193,9 @@ class FocusController(QObject):
         if not self.ctx.settings.get("notifications"):
             return
         if finished == Phase.FOCUS:
-            mins = self.ctx.settings.get("long_break_minutes" if nxt == Phase.LONG_BREAK else "short_break_minutes")
+            length = duration_text(phase_seconds(self.ctx.settings, nxt))
             title = "Focus session complete"
-            msg = f"Time for a {mins}-minute {'long ' if nxt == Phase.LONG_BREAK else ''}break."
+            msg = f"Time for a {length} {'long ' if nxt == Phase.LONG_BREAK else ''}break."
         else:
             title = "Break is over"
             msg = "Ready for the next focus session?"

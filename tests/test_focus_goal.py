@@ -1,4 +1,5 @@
 """Separate focus/goals graphs, the daily focus goal editor, and the session length control."""
+from PySide6.QtCore import Qt
 from tests.test_ui import window  # noqa: F401  (fixture)
 
 
@@ -34,31 +35,73 @@ def test_daily_goal_editor_sets_target_everywhere(window, ctx, qapp):
 
 
 def test_session_length_typed_and_presets(window, ctx, qapp):
+    from PySide6.QtTest import QTest
+    from obsidian.services.focus import Phase
     _ready(window, ctx, qapp)
     window.navigate("focus")
     page = window.page_widgets["focus"]
-    page.length_spin.setValue(37)  # any custom time
-    assert ctx.settings.get("focus_minutes") == 37
-    assert ctx.focus.remaining() == 37 * 60  # idle timer picks it up immediately
-    assert page.spins["focus_minutes"].value() == 37  # timer settings card stays in sync
-    preset = next(b for b in page.preset_buttons if b.property("minutes") == 45)
+    assert page.face.currentIndex() == 0  # idle: the big H:M:S editor is shown
+    assert [f.value() for f in page.editor.fields] == [0, 25, 0]
+    hours, minutes, secs = page.editor.fields
+    for field, text in ((hours, "2"), (minutes, "15"), (secs, "30")):
+        field.setFocus()
+        field.selectAll()
+        QTest.keyClicks(field, text)
+    assert ctx.settings.get("focus_seconds") == 2 * 3600 + 15 * 60 + 30  # any length, to the second
+    assert ctx.focus.remaining() == 8130  # idle timer picks it up immediately
+    assert page.durations[Phase.FOCUS].seconds() == 8130  # timer settings card stays in sync
+    QTest.keyClick(hours, Qt.Key.Key_Up)
+    assert ctx.settings.get("focus_seconds") == 3 * 3600 + 15 * 60 + 30
+    preset = next(b for b in page.preset_buttons if b.property("seconds") == 45 * 60)
     preset.click()
-    assert ctx.settings.get("focus_minutes") == 45 and page.length_spin.value() == 45
-    assert preset.isChecked()
+    assert ctx.settings.get("focus_seconds") == 2700 and page.editor.seconds() == 2700
+    assert preset.isChecked() and preset.text() == "45m"
+    assert any(b.text() == "2h" for b in page.preset_buttons)
 
-    page.phases.select("short_break")  # length now edits the selected phase
+    page.phases.select("short_break")  # the editor now edits the selected phase
     qapp.processEvents()
-    assert page.length_spin.value() == ctx.settings.get("short_break_minutes")
-    page.length_spin.setValue(8)
-    assert ctx.settings.get("short_break_minutes") == 8 and ctx.settings.get("focus_minutes") == 45
+    assert page.editor.seconds() == ctx.settings.get("short_break_seconds") == 300
+    secs.setFocus()
+    secs.selectAll()
+    QTest.keyClicks(secs, "45")
+    assert ctx.settings.get("short_break_seconds") == 345 and ctx.settings.get("focus_seconds") == 2700
+
+
+def test_zero_duration_is_not_saved(window, ctx, qapp):
+    from PySide6.QtTest import QTest
+    _ready(window, ctx, qapp)
+    page = window.page_widgets["focus"]
+    minutes = page.editor.minutes
+    minutes.setFocus()
+    minutes.selectAll()
+    QTest.keyClicks(minutes, "0")
+    assert page.editor.seconds() == 0
+    assert ctx.settings.get("focus_seconds") == 25 * 60  # last good length kept
+    assert not page.start_btn.isEnabled()
+    page._toggle()
+    assert not ctx.focus.running
+
+
+def test_running_shows_ring_with_hours(window, ctx, qapp):
+    _ready(window, ctx, qapp)
+    page = window.page_widgets["focus"]
+    ctx.settings.set("focus_seconds", 3 * 3600 + 5)
+    page.start_btn.click()
+    qapp.processEvents()
+    assert page.face.currentIndex() == 1 and not page.preset_row.isVisible()
+    assert page.ring.text.startswith("3:00:0")
+    ctx.focus.reset()
+    qapp.processEvents()
+    assert page.face.currentIndex() == 0
 
 
 def test_length_change_while_running_applies_next_session(window, ctx, qapp):
+    from obsidian.services.focus import Phase
     _ready(window, ctx, qapp)
     page = window.page_widgets["focus"]
     ctx.focus.start()
-    page.length_spin.setValue(50)
-    assert ctx.settings.get("focus_minutes") == 50
+    page.durations[Phase.FOCUS].spins[1].setValue(50)
+    assert ctx.settings.get("focus_seconds") == 50 * 60
     assert ctx.focus.snapshot().duration == 25 * 60  # current session unchanged
     ctx.focus.reset()
     assert ctx.focus.snapshot().duration == 50 * 60

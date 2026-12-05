@@ -132,8 +132,8 @@ def test_focus_controls(window, ctx, qapp):
     assert ctx.focus.running and page.start_btn.text() == "Pause"
     page.start_btn.click()
     assert not ctx.focus.running and page.start_btn.text() in ("Resume", "Start")
-    page.spins["focus_minutes"].setValue(50)
-    assert ctx.settings.get("focus_minutes") == 50
+    page.durations[page.engine.phase].spins[1].setValue(50)
+    assert ctx.settings.get("focus_seconds") == 50 * 60
     page.phases.select("short_break")
     assert ctx.focus.phase.value == "short_break"
 

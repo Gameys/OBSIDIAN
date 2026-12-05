@@ -66,3 +66,24 @@ def format_hours(minutes: float) -> str:
     """Focus time label: '0h 25m', '3h 10m'."""
     m = max(0, int(round(minutes)))
     return f"{m // 60}h {m % 60:02d}m"
+
+
+def clock_text(seconds: float) -> str:
+    """Countdown display: '25:00', or '1:30:00' once it reaches an hour."""
+    s = max(0, int(round(seconds)))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    return f"{h}:{m:02d}:{sec:02d}" if h else f"{m:02d}:{sec:02d}"
+
+
+def duration_text(seconds: float) -> str:
+    """Human length: '25 min', '1 h 30 min', '45 s', '2 h 5 min 10 s'."""
+    s = max(0, int(round(seconds)))
+    h, rem = divmod(s, 3600)
+    m, sec = divmod(rem, 60)
+    parts = [f"{h} h"] if h else []
+    if m:
+        parts.append(f"{m} min")
+    if sec or not parts:
+        parts.append(f"{sec} s")
+    return " ".join(parts)

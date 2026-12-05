@@ -16,6 +16,9 @@ DEFAULTS: dict[str, Any] = {
     "focus_minutes": 25,
     "short_break_minutes": 5,
     "long_break_minutes": 15,
+    "focus_seconds": None,          # exact phase lengths (None: fall back to the *_minutes value)
+    "short_break_seconds": None,
+    "long_break_seconds": None,
     "sessions_before_long_break": 4,
     "auto_start_breaks": True,
     "auto_start_focus": False,
@@ -41,7 +44,16 @@ DEFAULTS: dict[str, Any] = {
     "heatmap_color": "#3DD35A",     # base colour for the "custom" graph style
 }
 
+MAX_DURATION_SECONDS = 99 * 3600 + 59 * 60 + 59  # 99:59:59
+# Phase lengths are stored in seconds; the older whole-minute keys still work and feed them.
+SECONDS_KEYS = {"focus_seconds": "focus_minutes", "short_break_seconds": "short_break_minutes",
+                "long_break_seconds": "long_break_minutes"}
+MINUTES_TO_SECONDS = {v: k for k, v in SECONDS_KEYS.items()}
+
 _INT_RULES = {
+    "focus_seconds": (1, MAX_DURATION_SECONDS),
+    "short_break_seconds": (1, MAX_DURATION_SECONDS),
+    "long_break_seconds": (1, MAX_DURATION_SECONDS),
     "focus_minutes": (1, 180),
     "short_break_minutes": (1, 60),
     "long_break_minutes": (1, 120),
@@ -57,15 +69,22 @@ class SettingsService:
         self.changed = Observable()  # emits (key, value)
 
     def get(self, key: str) -> Any:
+        if key in SECONDS_KEYS:
+            value = self.repo.get(key, None)
+            return int(value) if value is not None else int(self.get(SECONDS_KEYS[key])) * 60
         return self.repo.get(key, DEFAULTS.get(key))
 
     def set(self, key: str, value: Any) -> None:
         if key in _INT_RULES:
             lo, hi = _INT_RULES[key]
-            value = clean_int(value, field=key.replace("_", " ").capitalize(), minimum=lo, maximum=hi)
+            field = ("Duration" if key in SECONDS_KEYS else key.replace("_", " ").capitalize())
+            value = clean_int(value, field=field, minimum=lo, maximum=hi)
+            if key in MINUTES_TO_SECONDS:  # a whole-minute length also sets the exact one
+                self.set(MINUTES_TO_SECONDS[key], value * 60)
         elif key in DEFAULTS and isinstance(DEFAULTS[key], bool):
             value = bool(value)
-        if self.repo.get(key, DEFAULTS.get(key)) == value:
+        stored = self.get(key) if key in SECONDS_KEYS else self.repo.get(key, DEFAULTS.get(key))
+        if stored == value and not (key in SECONDS_KEYS and self.repo.get(key, None) is None):
             return
         self.repo.set(key, value)
         self.changed.emit(key, value)

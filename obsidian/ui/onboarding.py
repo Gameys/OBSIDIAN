@@ -180,7 +180,7 @@ class OnboardingView(QWidget):
         st = self.ctx.settings
         self.focus_target = spin(15, 960, st.get("daily_focus_target_minutes"), 15, " min")
         self.task_target = spin(1, 50, st.get("daily_task_target"))
-        self.focus_len = spin(1, 180, st.get("focus_minutes"), 5, " min")
+        self.focus_len = spin(1, 180, max(1, min(180, round(st.get("focus_seconds") / 60))), 5, " min")
         cl.addWidget(SettingRow("Daily focus target", "Focused minutes you aim for each day.", self.focus_target))
         cl.addWidget(divider())
         cl.addWidget(SettingRow("Daily task target", "Tasks you aim to complete each day.", self.task_target))
@@ -232,7 +232,8 @@ class OnboardingView(QWidget):
         try:
             st.set("daily_focus_target_minutes", self.focus_target.value())
             st.set("daily_task_target", self.task_target.value())
-            st.set("focus_minutes", self.focus_len.value())
+            if self.focus_len.value() != max(1, min(180, round(st.get("focus_seconds") / 60))):
+                st.set("focus_minutes", self.focus_len.value())  # keep an exact h:m:s length unless changed
             if self.objective.text().strip():
                 self.ctx.goals.set_primary_objective(self.objective.text())
         except ValidationError as exc:

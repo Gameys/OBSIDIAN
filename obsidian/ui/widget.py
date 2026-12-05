@@ -17,7 +17,7 @@ from PySide6.QtWidgets import (
     QProgressBar, QSpinBox, QToolButton, QVBoxLayout, QWidget,
 )
 
-from obsidian.core.timeutil import format_duration, format_hours, local_today, now_utc
+from obsidian.core.timeutil import clock_text, format_duration, format_hours, local_today, now_utc
 from obsidian.services import pep_talk
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import branding, icons, theme
@@ -46,8 +46,7 @@ MARGIN = 24
 
 
 def _mmss(seconds: float) -> str:
-    s = int(round(seconds))
-    return f"{s // 60:02d}:{s % 60:02d}"
+    return clock_text(seconds)
 
 
 def new_config(**overrides) -> dict:

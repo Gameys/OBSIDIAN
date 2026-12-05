@@ -6,7 +6,7 @@ from typing import Callable, Sequence
 from PySide6.QtCore import (
     Property, QEasingCurve, QPoint, QPointF, QPropertyAnimation, QRectF, QSize, Qt, QTimer, Signal,
 )
-from PySide6.QtGui import QColor, QConicalGradient, QFont, QLinearGradient, QPainter, QPainterPath, QPen
+from PySide6.QtGui import QColor, QConicalGradient, QFont, QFontMetricsF, QLinearGradient, QPainter, QPainterPath, QPen
 from PySide6.QtWidgets import (
     QAbstractButton, QFrame, QGraphicsOpacityEffect, QGridLayout, QHBoxLayout, QLabel, QPushButton, QScrollArea,
     QSizePolicy, QToolButton, QVBoxLayout, QWidget,
@@ -249,7 +249,11 @@ class ProgressRing(QWidget):
             p.setPen(pen)
             p.drawArc(rect, 90 * 16, int(-self._display * 360 * 16))
         p.setPen(QColor(theme.TEXT))
-        p.setFont(theme.font(self.text_px, QFont.Weight.DemiBold, -0.5))
+        px = self.text_px
+        room = (self.width() - 2 * t) * 0.8  # long times (1:30:00) shrink to stay inside the ring
+        while px > 14 and QFontMetricsF(theme.font(px, QFont.Weight.DemiBold, -0.5)).horizontalAdvance(self.text) > room:
+            px -= 2
+        p.setFont(theme.font(px, QFont.Weight.DemiBold, -0.5))
         text_rect = QRectF(0, 0, self.width(), self.height())
         if self.caption:
             text_rect.adjust(0, -10, 0, -10)

@@ -12,7 +12,7 @@ from typing import Callable
 
 from obsidian.core.observable import Observable
 from obsidian.core.timeutil import local_today, now_utc
-from obsidian.services.settings import SettingsService
+from obsidian.services.settings import SECONDS_KEYS, SettingsService
 from obsidian.storage.repositories import FocusRepository
 
 MIN_RECORDED_SECONDS = 60  # partial focus shorter than this is not worth recording
@@ -46,6 +46,15 @@ class FocusSnapshot:
         return self.remaining < self.duration
 
 
+PHASE_SECONDS_KEYS = {"focus": "focus_seconds", "short_break": "short_break_seconds",
+                      "long_break": "long_break_seconds"}
+
+
+def phase_seconds(settings: SettingsService, phase: "Phase") -> int:
+    """Configured length of a phase, in seconds."""
+    return int(settings.get(PHASE_SECONDS_KEYS[Phase(phase).value]))
+
+
 class PomodoroEngine:
     def __init__(self, repo: FocusRepository, settings: SettingsService,
                  clock: Callable[[], float] = time.monotonic,
@@ -70,9 +79,7 @@ class PomodoroEngine:
 
     # ---- configuration ----------------------------------------------------
     def _duration_for(self, phase: Phase) -> int:
-        key = {Phase.FOCUS: "focus_minutes", Phase.SHORT_BREAK: "short_break_minutes",
-               Phase.LONG_BREAK: "long_break_minutes"}[phase]
-        return int(self.settings.get(key)) * 60
+        return phase_seconds(self.settings, phase)
 
     @property
     def cycle_length(self) -> int:
@@ -80,7 +87,7 @@ class PomodoroEngine:
 
     def _on_setting(self, key: str, _value) -> None:
         # New durations apply immediately to a phase that hasn't started yet.
-        if key.endswith("_minutes") and not self.running and self.elapsed() == 0:
+        if key in SECONDS_KEYS and not self.running and self.elapsed() == 0:
             self._duration = self._duration_for(self.phase)
             self._emit()
 
