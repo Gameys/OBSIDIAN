@@ -40,6 +40,7 @@ DEFAULTS: dict[str, Any] = {
     "focus_label_id": None,         # label the next focus session is logged under
     "agenda_tasks": False,          # mirror calendar events into the task list
     "pep_talk": True,               # rotating one-liner on the dashboard
+    "bar_bridge": True,             # share focus timer, pep talk and today's focus with TopBar (local pipe)
     "heatmap_style": "theme",       # contribution-graph colours (see ui/theme.py HEATMAP_STYLES)
     "heatmap_color": "#3DD35A",     # base colour for the "custom" graph style
 }
