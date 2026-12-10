@@ -575,6 +575,9 @@ class DesktopWidget(QWidget):
         self._rescale_timer.setSingleShot(True)
         self._rescale_timer.timeout.connect(self._rescale)
         self.resize(self.config["w"], 200)
+        if theme.GLASS:
+            from obsidian.ui import frost
+            frost.source().changed.connect(self.update)
         self.lock_btn.setVisible(self.config["locked"])
         self.rebuild()
 
@@ -647,10 +650,18 @@ class DesktopWidget(QWidget):
         path = QPainterPath()
         radius = 18 * min(1.6, self.scale)
         path.addRoundedRect(rect, radius, radius)
-        bg = QColor(theme.PANEL)
-        bg.setAlpha(246)
-        p.fillPath(path, bg)
-        p.setPen(QPen(QColor(theme.BORDER), 1))
+        if theme.GLASS:  # frosted: blurred wallpaper under a light wash, with a soft glass edge
+            from obsidian.ui import frost
+            p.save()
+            p.setClipPath(path)
+            frost.paint_glass(p, self, theme.PANEL, 0.42)
+            p.restore()
+            p.setPen(QPen(theme.qcolor(theme.TEXT, 34), 1))
+        else:
+            bg = QColor(theme.PANEL)
+            bg.setAlpha(246)
+            p.fillPath(path, bg)
+            p.setPen(QPen(QColor(theme.BORDER), 1))
         p.drawPath(path)
         if not self.config["locked"]:  # subtle resize grip, bottom-right
             p.setPen(QPen(QColor(theme.TEXT_3), 1.2))
@@ -763,6 +774,8 @@ class DesktopWidget(QWidget):
         super().moveEvent(event)
         if self.isVisible():
             self._save_timer.start(600)
+        if theme.GLASS:
+            self.update()  # keep the frosted wallpaper lined up with the desktop
 
     def _store_geometry(self) -> None:
         self.config.update(x=self.x(), y=self.y(), w=self.width())

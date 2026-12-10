@@ -32,7 +32,10 @@ class PresetSwatch(QAbstractButton):
         self.setCheckable(True)
         self.setCursor(Qt.CursorShape.PointingHandCursor)
         self.setFixedSize(112, 70)
-        self.setToolTip(theme.PRESETS[key]["name"])
+        tip = theme.PRESETS[key]["name"]
+        if theme.PRESETS[key].get("glass"):
+            tip += ": see-through frosted glass over your desktop wallpaper (window and desktop widgets)"
+        self.setToolTip(tip)
 
     def paintEvent(self, _event) -> None:
         p = QPainter(self)

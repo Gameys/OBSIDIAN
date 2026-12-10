@@ -230,6 +230,7 @@ class DurationEdit(QWidget):
             spin.setRange(0, maximum)
             spin.setSuffix(" " + unit[0].lower())
             spin.setFixedWidth(58)
+            spin.setMinimumHeight(34)  # never squeeze the text when the card is short on space
             spin.setAlignment(Qt.AlignmentFlag.AlignRight)
             spin.setKeyboardTracking(False)
             spin.setAccessibleName(unit)

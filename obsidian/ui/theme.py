@@ -31,6 +31,8 @@ PRESETS: dict[str, dict[str, str]] = {
                   TEXT="#F7EFEA", TEXT_2="#A08C82", ACCENT="#F0A070"),
     "rose": dict(name="Rose", BG="#0F0A0E", PANEL="#1A1118", PANEL_2="#231721", BORDER="#382535",
                  TEXT="#F7EEF4", TEXT_2="#A08A99", ACCENT="#E39AC2"),
+    "frosted": dict(name="Frosted", BG="#0B1220", PANEL="#162033", PANEL_2="#1D2940", BORDER="#2E3B55",
+                    TEXT="#F3F7FC", TEXT_2="#9FB0C8", ACCENT="#9CCBF0", glass="1"),
     "paper": dict(name="Paper (light)", BG="#F3F3F0", PANEL="#FFFFFF", PANEL_2="#F1F1ED", BORDER="#DCDCD6",
                   TEXT="#17181B", TEXT_2="#686C75", ACCENT="#3D6FD8"),
 }
@@ -61,7 +63,7 @@ def compute_palette(preset: str | None = None, overrides: dict | None = None) ->
     """Full token set for a preset + user overrides (pure: doesn't touch the active theme)."""
     base = dict(PRESETS.get(preset or DEFAULT_PRESET, PRESETS[DEFAULT_PRESET]))
     ov = {k: v.upper() for k, v in (overrides or {}).items() if k in EDITABLE and valid_hex(v)}
-    p: dict[str, object] = {k: v for k, v in base.items() if k != "name"}
+    p: dict[str, object] = {k: v for k, v in base.items() if k not in ("name", "glass")}
     p.update(ov)
     bg, panel, text = str(p["BG"]), str(p["PANEL"]), str(p["TEXT"])
     if {"BG", "PANEL", "TEXT"} & ov.keys():  # base shades no longer match: derive them
@@ -92,7 +94,14 @@ def compute_palette(preset: str | None = None, overrides: dict | None = None) ->
                    mix(panel_3, accent, 0.8), str(p["ACCENT_HI"])]
     p["DANGER_BORDER"] = mix(str(p["DANGER"]), bg, 0.65)
     p["DANGER_BG"] = mix(str(p["DANGER"]), bg, 0.88)
+    p["GLASS"] = bool(base.get("glass"))  # frosted: see-through window over the blurred wallpaper
     return p
+
+
+def rgba(hex_value: str, alpha: float) -> str:
+    """CSS rgba() for a hex colour at ``alpha`` (0..1)."""
+    c = QColor(hex_value)
+    return f"rgba({c.red()}, {c.green()}, {c.blue()}, {max(0, min(255, round(alpha * 255)))})"
 
 
 # Active tokens (module globals, read at call time by the whole UI).
@@ -100,6 +109,7 @@ BG = PANEL = PANEL_2 = PANEL_3 = BORDER = BORDER_HI = TEXT = TEXT_2 = TEXT_3 = "
 ACCENT = ACCENT_HI = ACCENT_DIM = ACCENT_DEEP = SILVER = SIDEBAR = ""
 PRIMARY_BG = PRIMARY_BG2 = PRIMARY_FG = SUCCESS = WARNING = DANGER = DANGER_BORDER = DANGER_BG = ""
 DARK = True
+GLASS = False
 LEVELS: list[str] = []
 PRIORITY_COLORS: dict[int, str] = {}
 ACTIVE_PRESET = DEFAULT_PRESET
@@ -212,29 +222,42 @@ def font(px: int, weight: QFont.Weight = QFont.Weight.Normal, spacing: float = 0
 
 def stylesheet() -> str:
     check, chevron = _svg_assets()
+    g = GLASS
+
+    def see(hex_value: str, alpha: float) -> str:  # translucent only in the frosted theme
+        return rgba(hex_value, alpha) if g else hex_value
+
+    WIN = "transparent" if g else BG                 # the window paints the frost itself
+    SIDE, CARD, CARD_LINE = see(SIDEBAR, 0.30), see(PANEL, 0.50), rgba(TEXT, 0.10) if g else BORDER
+    SUB, BTN, BTN_HI, SEG = see(PANEL_2, 0.55), see(PANEL_2, 0.60), see(PANEL_3, 0.78), see(PANEL, 0.45)
+    NAV_HOVER, NAV_ON, FIELD, PILL = see(PANEL, 0.50), see(PANEL_2, 0.72), see(PANEL_2, 0.70), see(PANEL, 0.55)
+    glass_rules = ("QAbstractScrollArea, QAbstractScrollArea > QWidget#qt_scrollarea_viewport, QStackedWidget "
+                   "{ background: transparent; }") if g else ""
     return f"""
 * {{
     font-family: "{FONT_FAMILY}";
     color: {TEXT};
     outline: none;
 }}
-QMainWindow, QDialog, #root {{ background: {BG}; }}
-QWidget#page, QWidget#scrollBody {{ background: {BG}; }}
+QMainWindow, #root {{ background: {WIN}; }}
+QDialog {{ background: {BG}; }}
+QWidget#page, QWidget#scrollBody {{ background: {WIN}; }}
+{glass_rules}
 QToolTip {{
     background: {PANEL_2}; color: {TEXT}; border: 1px solid {BORDER_HI};
     padding: 6px 8px; border-radius: 6px; font-size: 12px;
 }}
 
 /* ---- sidebar ---------------------------------------------------------- */
-#sidebar {{ background: {SIDEBAR}; border-right: 1px solid {BORDER}; }}
+#sidebar {{ background: {SIDE}; border-right: 1px solid {CARD_LINE}; }}
 #wordmark {{ font-size: 13px; font-weight: 600; letter-spacing: 4px; color: {TEXT}; }}
 #wordmarkSub {{ font-size: 11px; color: {TEXT_3}; letter-spacing: 0.5px; }}
 #navButton {{
     text-align: left; padding: 9px 12px; border: none; border-radius: 9px;
     font-size: 13px; font-weight: 500; color: {TEXT_2}; background: transparent;
 }}
-#navButton:hover {{ background: {PANEL}; color: {TEXT}; }}
-#navButton:checked {{ background: {PANEL_2}; color: {TEXT}; }}
+#navButton:hover {{ background: {NAV_HOVER}; color: {TEXT}; }}
+#navButton:checked {{ background: {NAV_ON}; color: {TEXT}; }}
 #sidebarFooter {{ color: {TEXT_3}; font-size: 11px; }}
 
 /* ---- typography ------------------------------------------------------- */
@@ -252,26 +275,26 @@ QToolTip {{
 #successText {{ color: {SUCCESS}; font-size: 12px; }}
 
 /* ---- surfaces --------------------------------------------------------- */
-#card {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 14px; }}
-#subCard {{ background: {PANEL_2}; border: 1px solid {BORDER}; border-radius: 10px; }}
+#card {{ background: {CARD}; border: 1px solid {CARD_LINE}; border-radius: 14px; }}
+#subCard {{ background: {SUB}; border: 1px solid {CARD_LINE}; border-radius: 10px; }}
 #row {{ background: transparent; border-radius: 9px; }}
-#row:hover {{ background: {PANEL_2}; }}
+#row:hover {{ background: {SUB}; }}
 #divider {{ background: {BORDER}; max-height: 1px; min-height: 1px; border: none; }}
 #chip {{
-    background: {PANEL_2}; border: 1px solid {BORDER}; border-radius: 9px;
+    background: {SUB}; border: 1px solid {CARD_LINE}; border-radius: 9px;
     padding: 2px 8px; font-size: 11px; color: {TEXT_2};
 }}
 #statusPill {{
-    background: {PANEL}; border: 1px solid {BORDER}; border-radius: 13px;
+    background: {PILL}; border: 1px solid {CARD_LINE}; border-radius: 13px;
     padding: 5px 12px; font-size: 12px; color: {TEXT_2};
 }}
 
 /* ---- buttons ---------------------------------------------------------- */
 QPushButton {{
-    background: {PANEL_2}; border: 1px solid {BORDER}; border-radius: 9px;
+    background: {BTN}; border: 1px solid {CARD_LINE}; border-radius: 9px;
     padding: 8px 14px; font-size: 13px; font-weight: 500; color: {TEXT};
 }}
-QPushButton:hover {{ background: {PANEL_3}; border-color: {BORDER_HI}; }}
+QPushButton:hover {{ background: {BTN_HI}; border-color: {BORDER_HI}; }}
 QPushButton:pressed {{ background: {PANEL}; }}
 QPushButton:checked {{ background: {PANEL_3}; border: 1px solid {ACCENT}; }}
 QPushButton:disabled {{ color: {TEXT_3}; background: {PANEL}; border-color: {BORDER}; }}
@@ -291,7 +314,7 @@ QPushButton#segment {{
 }}
 QPushButton#segment:hover {{ color: {TEXT}; }}
 QPushButton#segment:checked {{ background: {PANEL_3}; border-color: {BORDER_HI}; color: {TEXT}; }}
-#segmentBar {{ background: {PANEL}; border: 1px solid {BORDER}; border-radius: 10px; }}
+#segmentBar {{ background: {SEG}; border: 1px solid {CARD_LINE}; border-radius: 10px; }}
 QToolButton#iconButton {{
     background: transparent; border: none; border-radius: 7px; padding: 4px;
 }}
@@ -299,7 +322,7 @@ QToolButton#iconButton:hover {{ background: {PANEL_3}; }}
 
 /* ---- inputs ----------------------------------------------------------- */
 QLineEdit, QPlainTextEdit, QTextEdit, QSpinBox, QDateEdit, QComboBox {{
-    background: {PANEL_2}; border: 1px solid {BORDER}; border-radius: 9px;
+    background: {FIELD}; border: 1px solid {CARD_LINE}; border-radius: 9px;
     padding: 7px 10px; font-size: 13px; color: {TEXT};
     selection-background-color: {ACCENT_DIM}; selection-color: {TEXT};
 }}

@@ -220,6 +220,7 @@ class FocusPage(Page):
         spin = QSpinBox()
         spin.setRange(1, 12)
         spin.setFixedWidth(96)
+        spin.setMinimumHeight(34)
         spin.setAlignment(Qt.AlignmentFlag.AlignRight)
         spin.setValue(int(ctx.settings.get("sessions_before_long_break")))
         spin.valueChanged.connect(lambda v: self._set("sessions_before_long_break", v))

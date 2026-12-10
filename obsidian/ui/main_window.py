@@ -5,7 +5,7 @@ import logging
 from pathlib import Path
 
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer
-from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeySequence, QShortcut
+from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeySequence, QPainter, QShortcut
 from PySide6.QtWidgets import (
     QApplication, QButtonGroup, QHBoxLayout, QLabel, QMainWindow, QMenu, QPushButton, QStackedWidget,
     QSystemTrayIcon, QVBoxLayout, QWidget,
@@ -64,6 +64,9 @@ class MainWindow(QMainWindow):
         self.root = QStackedWidget()
         self.root.setObjectName("root")
         self.setCentralWidget(self.root)
+        if theme.GLASS:  # frosted theme: repaint the glass when the wallpaper changes
+            from obsidian.ui import frost
+            frost.source().changed.connect(self.update)
 
         # main shell -----------------------------------------------------------
         shell = QWidget()
@@ -463,6 +466,17 @@ class MainWindow(QMainWindow):
     def moveEvent(self, event) -> None:
         super().moveEvent(event)
         self._geometry_timer.start(800)
+        if theme.GLASS:
+            self.update()  # the frosted wallpaper behind the window has to follow it
+
+    def paintEvent(self, event) -> None:
+        if not theme.GLASS:
+            super().paintEvent(event)
+            return
+        from obsidian.ui import frost
+        p = QPainter(self)
+        frost.paint_glass(p, self, theme.BG, 0.58)
+        p.end()
 
     def set_always_on_top(self, on: bool) -> None:
         visible = self.isVisible()
