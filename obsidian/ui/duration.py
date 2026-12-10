@@ -133,11 +133,15 @@ class ColonDots(QWidget):
 
 
 class BigDurationEditor(QWidget):
-    """Large ``H : M : S`` editor. Emits ``changed(total_seconds)`` as the user edits (may be 0)."""
+    """Large ``H : M : S`` editor. Emits ``changed(total_seconds)`` as the user edits (may be 0).
+
+    With ``read_only=True`` it is a display only, used for the running countdown.
+    """
     changed = Signal(int)
 
-    def __init__(self, parent: QWidget | None = None) -> None:
+    def __init__(self, parent: QWidget | None = None, read_only: bool = False) -> None:
         super().__init__(parent)
+        self.read_only = read_only
         row = QHBoxLayout(self)
         row.setContentsMargins(0, 0, 0, 0)
         row.setSpacing(10)
@@ -152,6 +156,12 @@ class BigDurationEditor(QWidget):
             col = QVBoxLayout()
             col.setSpacing(6)
             field = DigitField(maximum, unit)
+            if read_only:
+                field.setReadOnly(True)
+                field.setFocusPolicy(Qt.FocusPolicy.NoFocus)
+                field.setCursor(Qt.CursorShape.ArrowCursor)
+                field.setToolTip("")
+                field.setAttribute(Qt.WidgetAttribute.WA_TransparentForMouseEvents, True)
             field.value_edited.connect(lambda _v: self.changed.emit(self.seconds()))
             self.fields.append(field)
             col.addWidget(field, 0, Qt.AlignmentFlag.AlignHCenter)
@@ -176,6 +186,33 @@ class BigDurationEditor(QWidget):
         for c in self.colons:
             c.set_px(px)
         self.layout().setSpacing(max(4, px // 8))
+
+
+class ProgressLine(QWidget):
+    """A thin rounded progress bar (used under the countdown)."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.value = 0.0
+        self.setFixedHeight(4)
+
+    def set_value(self, value: float) -> None:
+        value = max(0.0, min(1.0, float(value)))
+        if abs(value - self.value) > 1e-4:
+            self.value = value
+            self.update()
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        p.setRenderHint(QPainter.RenderHint.Antialiasing)
+        p.setPen(Qt.PenStyle.NoPen)
+        r = self.height() / 2
+        p.setBrush(QColor(theme.PANEL_3))
+        p.drawRoundedRect(QRectF(0, 0, self.width(), self.height()), r, r)
+        if self.value > 0:
+            p.setBrush(QColor(theme.ACCENT))
+            p.drawRoundedRect(QRectF(0, 0, max(self.height(), self.width() * self.value), self.height()), r, r)
+        p.end()
 
 
 class DurationEdit(QWidget):

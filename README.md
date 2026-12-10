@@ -15,7 +15,7 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Calendar** | Read-only Google Calendar sync over OAuth 2.0, multiple calendars with per-calendar toggles, sync every 5 minutes, an offline cache, retry with backoff after failures, a reconnect prompt when access expires, and optional iCloud over CalDAV |
 | **Tasks** | Create, edit and delete tasks, with priorities (Low to Urgent), deadlines, completion tracking, filters (Open, Today, Overdue, Completed) and search |
 | **Goals** | Daily objectives with one primary objective, completion tracking, carry-over from yesterday, a 30-day history chart, a streak and a completion rate |
-| **Focus** | Pomodoro timer where you set any length to the second, up to 99:59:59: type the hours, minutes and seconds into the big **Set duration** editor (or use ↑/↓), or pick 15m, 25m, 45m, 1h or 2h. Focus, short break and long break each have their own length. Start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
+| **Focus** | Pomodoro timer where you set any length to the second, up to 99:59:59: type the hours, minutes and seconds into the big **Set duration** editor (or use ↑/↓), or pick 15m, 25m, 45m, 1h or 2h. Focus, short break and long break each have their own length. Once started, the same big digits count down, with a progress line underneath. Start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
 | **Analytics** | Daily and weekly focus hours, tasks completed, average session length, completion rate, streaks and a productivity history table |
 | **Activity heatmaps** | Two separate year-long, GitHub-style contribution graphs: **Focus** and **Objectives**. Set your daily focus goal on the Focus graph; days that reach it show at full brightness, and the graph counts how many days met it. Hover a day for details, click it for a breakdown, and see streaks |
 | **Agenda as tasks** | With **Calendar events as tasks** on (Tasks page or Settings), yesterday's and today's events become tasks. Tick off what you actually did; any of yesterday's you didn't tick show as overdue. The **Agenda** filter lists them by day. Renamed, moved and cancelled events update automatically, and ticked-off ones are never removed |
@@ -42,10 +42,19 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 
 ![Desktop widgets](docs/screenshots/widgets.png)
 
+**Focus timer**: set any length in hours, minutes and seconds (or pick a preset), then watch the same big digits count down
+
+<table>
+<tr>
+<td width="50%"><b>Set duration</b>: type the hours, minutes and seconds, or pick 15m, 25m, 45m, 1h or 2h<br><img src="docs/screenshots/focus-set-duration.png" alt="Focus page: set duration editor"></td>
+<td width="50%"><b>Counting down</b>: the running session, with a progress line under the digits<br><img src="docs/screenshots/focus-countdown.png" alt="Focus page: countdown"></td>
+</tr>
+</table>
+
 <table>
 <tr>
 <td width="72%"><b>Analytics</b>: focus and task stats, plus the Overall, Focus and Objectives contribution graphs<br><img src="docs/screenshots/analytics.png" alt="Analytics"></td>
-<td width="28%"><b>Focus</b> (compact window): timer, focus labels and the By label breakdown<br><img src="docs/screenshots/focus-compact.png" alt="Focus page in a compact window"></td>
+<td width="28%"><b>Focus</b> (compact window): countdown, focus labels and the By label breakdown<br><img src="docs/screenshots/focus-compact.png" alt="Focus page in a compact window"></td>
 </tr>
 </table>
 

@@ -8,7 +8,7 @@ from PySide6.QtWidgets import QHBoxLayout, QLabel, QPushButton, QSpinBox, QStack
 from obsidian.core.timeutil import clock_text, duration_text, format_hours, local_today
 from obsidian.core.validation import ValidationError
 from obsidian.services.focus import PHASE_SECONDS_KEYS, FocusSnapshot, Phase, phase_seconds
-from obsidian.ui.duration import BigDurationEditor, DurationEdit
+from obsidian.ui.duration import BigDurationEditor, DurationEdit, ProgressLine
 from obsidian.storage.repositories import FocusRepository
 from obsidian.ui import icons, theme
 from obsidian.ui.activity import ActivityCard
@@ -16,7 +16,7 @@ from obsidian.ui.labels import LabelBreakdownCard, LabelPicker, dot_icon
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.widgets import (
     ResponsiveGrid,
-    Card, Dot, PageHeader, ProgressRing, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
+    Card, Dot, PageHeader, SegmentBar, SettingRow, ToggleSwitch, button, clear_layout, label,
     scroll_page,
 )
 
@@ -37,9 +37,11 @@ def preset_text(minutes: int) -> str:
 class _FitPage(QWidget):
     """Holds the big editor and sizes its digits to the space available."""
 
-    def __init__(self, editor: BigDurationEditor, parent: QWidget | None = None) -> None:
+    def __init__(self, editor: BigDurationEditor, line: QWidget | None = None,
+                 parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.editor = editor
+        self.line = line  # optional bar kept as wide as the digits
         self.max_px = 96
         self.setMinimumSize(1, 1)  # never let the big digits force the card wider
 
@@ -51,6 +53,8 @@ class _FitPage(QWidget):
         px = int(max(34, min(self.max_px, self.width() / 6.4, (self.height() - 60) / 1.3)))
         if px != self.editor.fields[0].px:
             self.editor.set_px(px)
+        if self.line is not None:
+            self.line.setFixedWidth(self.editor.sizeHint().width())
 
 
 class FocusPage(Page):
@@ -88,7 +92,7 @@ class FocusPage(Page):
         label_row.addStretch(1)
         tl.addLayout(label_row)
         tl.addSpacing(6)
-        # Idle: a big Hours : Minutes : Seconds editor. Running or paused: the progress ring.
+        # Idle: a big Hours : Minutes : Seconds editor. Running or paused: the same digits counting down.
         self.face = QStackedWidget()
         edit_page_editor = BigDurationEditor()
         self.editor = edit_page_editor
@@ -111,15 +115,27 @@ class FocusPage(Page):
         ep.addWidget(self.editor, 0, Qt.AlignmentFlag.AlignHCenter)
         ep.addStretch(1)
         self.face.addWidget(self.edit_page)
-        ring_page = QWidget()
-        rl = QHBoxLayout(ring_page)
-        rl.setContentsMargins(0, 0, 0, 0)
-        rl.addStretch(1)
-        self.ring = ProgressRing(280, 12)
-        self.ring.text_px = 64
-        rl.addWidget(self.ring, 0, Qt.AlignmentFlag.AlignVCenter)
-        rl.addStretch(1)
-        self.face.addWidget(ring_page)
+        self.countdown = BigDurationEditor(read_only=True)
+        self.progress_line = ProgressLine()
+        self.run_page = _FitPage(self.countdown, self.progress_line)
+        rp = QVBoxLayout(self.run_page)
+        rp.setContentsMargins(0, 0, 0, 0)
+        rp.setSpacing(14)
+        rp.addStretch(1)
+        run_cap = QHBoxLayout()
+        run_cap.setSpacing(6)
+        run_cap.addStretch(1)
+        self.run_icon = QLabel()
+        run_cap.addWidget(self.run_icon)
+        self.run_caption = label("Focus", "muted")
+        run_cap.addWidget(self.run_caption)
+        run_cap.addStretch(1)
+        rp.addLayout(run_cap)
+        rp.addWidget(self.countdown, 0, Qt.AlignmentFlag.AlignHCenter)
+        rp.addSpacing(4)
+        rp.addWidget(self.progress_line, 0, Qt.AlignmentFlag.AlignHCenter)
+        rp.addStretch(1)
+        self.face.addWidget(self.run_page)
         self.face.setFixedHeight(280)
         tl.addWidget(self.face)
         # Quick lengths for the selected phase
@@ -241,12 +257,10 @@ class FocusPage(Page):
         self.grid.apply(mode)
         compact = mode == "compact"
         size = 210 if compact else 280
-        self.ring.setFixedSize(size, size)
-        self.ring.text_px = 46 if compact else 64
-        self.ring.update()
         self.face.setFixedHeight(size)
-        self.edit_page.max_px = 64 if compact else 96
-        self.edit_page.fit()
+        for fit_page in (self.edit_page, self.run_page):
+            fit_page.max_px = 64 if compact else 96
+            fit_page.fit()
         margin = 16 if compact else 28
         self.timer_card.outer.setContentsMargins(margin, margin - 2, margin, margin)
         self.start_btn.setMinimumWidth(104 if compact else 150)
@@ -327,8 +341,16 @@ class FocusPage(Page):
             self.render(self.engine.snapshot())
 
     def render(self, snap: FocusSnapshot) -> None:
-        self.ring.set_value(snap.progress, mmss(snap.remaining), snap.phase.label.upper(), animate=False)
         editing = not (snap.running or snap.started)
+        if not editing:
+            self.countdown.set_seconds(int(round(snap.remaining)))
+            self.progress_line.set_value(snap.progress)
+            state = (snap.phase.label, snap.running)
+            if getattr(self, "_run_state", None) != state:
+                self._run_state = state
+                self.run_caption.setText(snap.phase.label if snap.running else f"{snap.phase.label} · paused")
+                name, colour = ("focus", theme.ACCENT) if snap.running else ("pause", theme.TEXT_2)
+                self.run_icon.setPixmap(icons.icon(name, colour, colour, 14).pixmap(14, 14))
         self.face.setCurrentIndex(0 if editing else 1)
         self.preset_row.setVisible(editing)
         self.phases.select(snap.phase.value, emit=False)

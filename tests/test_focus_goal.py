@@ -89,7 +89,12 @@ def test_running_shows_ring_with_hours(window, ctx, qapp):
     page.start_btn.click()
     qapp.processEvents()
     assert page.face.currentIndex() == 1 and not page.preset_row.isVisible()
-    assert page.ring.text.startswith("3:00:0")
+    h, m, s = (f.value() for f in page.countdown.fields)  # the big digits count down
+    assert (h, m) == (3, 0) and s in (4, 5)
+    assert page.run_caption.text() == "Focus"
+    page.start_btn.click()  # pause
+    qapp.processEvents()
+    assert page.run_caption.text() == "Focus · paused" and page.face.currentIndex() == 1
     ctx.focus.reset()
     qapp.processEvents()
     assert page.face.currentIndex() == 0
