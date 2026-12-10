@@ -9,6 +9,12 @@ icalendar>=6
 tzdata>=2024.1
 sqlcipher3-wheels>=0.5    # encrypted SQLite (SQLCipher 4, AES-256)
 cryptography>=42          # Ed25519 update signatures
+# Music widget: Windows media controls (now playing, play/pause, next/previous)
+winrt-runtime>=3; sys_platform == "win32"
+winrt-Windows.Foundation>=3; sys_platform == "win32"
+winrt-Windows.Foundation.Collections>=3; sys_platform == "win32"
+winrt-Windows.Media.Control>=3; sys_platform == "win32"
+winrt-Windows.Storage.Streams>=3; sys_platform == "win32"
 
 # Build & test
 pyinstaller>=6.10

@@ -9,6 +9,7 @@ datas += collect_data_files("caldav")
 
 hiddenimports = (
     collect_submodules("keyring.backends")
+    + collect_submodules("winrt")  # Windows media controls (Music widget)
     + ["win32ctypes.core", "win32ctypes.pywin32.win32cred", "PySide6.QtSvg", "PySide6.QtNetwork",
        "sqlcipher3", "sqlcipher3.dbapi2", "cryptography.hazmat.primitives.asymmetric.ed25519"]
 )

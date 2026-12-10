@@ -286,6 +286,9 @@ class MainWindow(QMainWindow):
         add_widget = QAction("Add desktop widget", menu)
         add_widget.triggered.connect(lambda: self.widgets.add())
         menu.addAction(add_widget)
+        add_music = QAction("Add music widget", menu)
+        add_music.triggered.connect(lambda: self.widgets.add_music())
+        menu.addAction(add_music)
         self.tray_lock = QAction("Lock widgets", menu)
         self.tray_lock.setCheckable(True)
         self.tray_lock.triggered.connect(lambda checked: self.widgets.lock_all(checked))
@@ -385,6 +388,8 @@ class MainWindow(QMainWindow):
             engine.pause()
             engine.reset()  # records a partial focus session
         self.widgets.close_all()
+        from obsidian.ui import music
+        music.set_music_hub(None)  # stop watching Windows' media sessions
         if self.tray:
             self.tray.hide()
         QApplication.quit()

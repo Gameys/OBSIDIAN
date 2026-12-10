@@ -22,6 +22,7 @@ from obsidian.services import pep_talk
 from obsidian.services.focus import FocusSnapshot
 from obsidian.ui import branding, icons, theme
 from obsidian.ui import privacy
+from obsidian.ui.music import ElidedLabel, cover_pixmap, music_hub, time_text
 from obsidian.ui.hub import Hub
 from obsidian.ui.rows import relative_day
 from obsidian.ui.widgets import Dot, RoundCheck, button, clear_layout, label
@@ -36,6 +37,7 @@ SECTIONS: list[tuple[str, str]] = [
     ("progress", "Today's progress"),
     ("stats", "Focus stats"),
     ("pep", "Pep talk"),
+    ("music", "Music (Apple Music)"),
 ]
 SECTION_NAMES = dict(SECTIONS)
 DEFAULT_SECTIONS = ["clock", "next_event", "objective", "focus", "progress"]
@@ -391,10 +393,134 @@ class PepSection(Section):
         self.label.setText("“" + pep_talk.fill(self.raw, s) + "”")
 
 
+class MusicSection(Section):
+    """Now playing in Apple Music (or any app using Windows media controls), with controls."""
+
+    def __init__(self, card, scale):
+        super().__init__(card, scale)
+        self.hub = music_hub()
+        head = QHBoxLayout()
+        head.addWidget(self.heading("MUSIC"))
+        head.addStretch(1)
+        self.source = self.text("", 10, color=theme.TEXT_3, wrap=False)
+        head.addWidget(self.source)
+        self.lay.addLayout(head)
+
+        row = QHBoxLayout()
+        row.setSpacing(self.px(12))
+        self.art_size = self.px(58)
+        self.art = QLabel()
+        self.art.setFixedSize(self.art_size, self.art_size)
+        row.addWidget(self.art, 0, Qt.AlignmentFlag.AlignTop)
+        col = QVBoxLayout()
+        col.setSpacing(self.px(1))
+        self.title = ElidedLabel()
+        self.title.setFont(theme.font(self.px(14), QFont.Weight.DemiBold))
+        col.addWidget(self.title)
+        self.sub = ElidedLabel()
+        self.sub.setFont(theme.font(self.px(11)))
+        self.sub.setStyleSheet(f"color: {theme.TEXT_2};")
+        col.addWidget(self.sub)
+        controls = QHBoxLayout()
+        controls.setSpacing(self.px(4))
+        self.prev_btn = self._btn("prev", "Previous", 15, lambda: self.hub.command("prev"))
+        self.play_btn = self._btn("play", "Play / pause", 19, self._toggle)
+        self.next_btn = self._btn("next", "Next", 15, lambda: self.hub.command("next"))
+        for b in (self.prev_btn, self.play_btn, self.next_btn):
+            controls.addWidget(b)
+        self.open_btn = QToolButton()
+        self.open_btn.setObjectName("iconButton")
+        self.open_btn.setText("Open Apple Music")
+        self.open_btn.setFont(theme.font(self.px(11), QFont.Weight.Medium))
+        self.open_btn.setStyleSheet(f"color: {theme.ACCENT_HI};")
+        self.open_btn.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.open_btn.clicked.connect(self.hub.open_player)
+        controls.addWidget(self.open_btn)
+        controls.addStretch(1)
+        col.addSpacing(self.px(2))
+        col.addLayout(controls)
+        row.addLayout(col, 1)
+        self.lay.addLayout(row)
+
+        times = QHBoxLayout()
+        times.setSpacing(self.px(8))
+        self.pos = self.text("", 10, color=theme.TEXT_3, wrap=False)
+        self.bar = QProgressBar()
+        self.bar.setRange(0, 1000)
+        self.bar.setTextVisible(False)
+        self.dur = self.text("", 10, color=theme.TEXT_3, wrap=False)
+        times.addWidget(self.pos)
+        times.addWidget(self.bar, 1)
+        times.addWidget(self.dur)
+        self.times = QWidget()
+        self.times.setLayout(times)
+        times.setContentsMargins(0, 0, 0, 0)
+        self.lay.addWidget(self.times)
+
+        self._art_data = object()
+        self._play_icon = None
+        self.hub.changed.connect(self.render)
+        self.hub.attach(self)
+        self.render(self.hub.state)
+
+    def _btn(self, name: str, tip: str, size: float, slot) -> QToolButton:
+        b = QToolButton()
+        b.setObjectName("iconButton")
+        b.setIcon(icons.icon(name, theme.TEXT, theme.ACCENT_HI, self.px(size)))
+        b.setIconSize(QSize(self.px(size), self.px(size)))
+        b.setToolTip(tip)
+        b.setCursor(Qt.CursorShape.PointingHandCursor)
+        b.clicked.connect(slot)
+        return b
+
+    def _toggle(self) -> None:
+        self.hub.command("toggle")
+
+    def render(self, np_) -> None:
+        active = np_.active
+        if not self.hub.available:
+            title, sub = "Music unavailable", "Needs Windows 10 or later"
+        elif active:
+            title = np_.title or "Unknown title"
+            sub = " — ".join(x for x in (np_.artist, np_.album) if x)
+        else:
+            title, sub = "Nothing playing", "Play something in Apple Music"
+        self.title.set_full_text(privacy.mask(title))
+        self.sub.set_full_text(sub)
+        self.title.setStyleSheet(f"color: {theme.TEXT if active else theme.TEXT_2};")
+        self.source.setText(np_.app_name if active else "")
+        for b, ok in ((self.prev_btn, np_.can_prev), (self.next_btn, np_.can_next), (self.play_btn, np_.can_toggle)):
+            b.setVisible(active)
+            b.setEnabled(bool(ok))
+        self.open_btn.setVisible(not active and self.hub.available)
+        if self._play_icon != np_.playing:
+            self._play_icon = np_.playing
+            name = "pause" if np_.playing else "play"
+            self.play_btn.setIcon(icons.icon(name, theme.TEXT, theme.ACCENT_HI, self.px(19)))
+        if self._art_data is not np_.art:
+            self._art_data = np_.art
+            self.art.setPixmap(cover_pixmap(self.hub.art_image(), self.art_size, self.px(8)))
+        show_times = active and np_.duration > 0
+        if self.times.isVisibleTo(self) != show_times or getattr(self, "_was_active", None) != active:
+            self._was_active = active
+            self.times.setVisible(show_times)
+            QTimer.singleShot(0, self.card.fit_height)
+        self.tick()
+
+    def tick(self) -> None:
+        np_ = self.hub.state
+        if not (np_.active and np_.duration > 0):
+            return
+        pos = np_.position_now()
+        self.pos.setText(time_text(pos))
+        self.dur.setText(time_text(np_.duration))
+        self.bar.setValue(int(1000 * pos / np_.duration))
+
+
 SECTION_CLASSES: dict[str, type[Section]] = {
     "clock": ClockSection, "next_event": NextEventSection, "upcoming": UpcomingSection,
     "objective": ObjectiveSection, "tasks": TasksSection, "focus": FocusSection,
-    "progress": ProgressSection, "stats": StatsSection, "pep": PepSection,
+    "progress": ProgressSection, "stats": StatsSection, "pep": PepSection, "music": MusicSection,
 }
 
 
@@ -611,6 +737,7 @@ class DesktopWidget(QWidget):
             menu.addAction(act)
         menu.addSeparator()
         for text, fn in (("New widget", lambda: self.manager.add()),
+                         ("New music widget", lambda: self.manager.add_music()),
                          ("Duplicate this widget", lambda: self.manager.duplicate(self))):
             act = QAction(text, menu)
             act.triggered.connect(lambda _=False, f=fn: f())
@@ -859,6 +986,10 @@ class WidgetManager(QObject):
         else:
             self.ctx.settings.set("widget_enabled", True)  # shows every widget
         return w
+
+    def add_music(self) -> DesktopWidget:
+        """A small widget showing only what's playing in Apple Music."""
+        return self.add(new_config(sections=["music"], w=300))
 
     def duplicate(self, w: DesktopWidget) -> DesktopWidget:
         cfg = dict(w.config, x=w.x() + 36, y=w.y() + 36)

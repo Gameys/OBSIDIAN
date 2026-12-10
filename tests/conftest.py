@@ -80,3 +80,36 @@ def ctx(tmp_path):
     context = build_context(tmp_path / "test.db", SecureStore("OBSIDIAN-test"), FakeStartup())
     yield context
     context.close()
+
+
+class FakeMediaWatcher:
+    """Stands in for Windows' media sessions: tests push states and read the commands sent."""
+
+    def __init__(self, on_change, wanted):
+        self.on_change = on_change
+        self.wanted = wanted
+        self.started = False
+        self.commands = []
+
+    def start(self):
+        self.started = True
+        return True
+
+    def stop(self):
+        self.started = False
+
+    def poke(self):
+        pass
+
+    def command(self, name):
+        self.commands.append(name)
+
+
+@pytest.fixture(autouse=True)
+def music_hub():
+    """Never touch the real media sessions (or the user's music) from tests."""
+    from obsidian.ui import music
+    hub = music.MusicHub(watcher_factory=FakeMediaWatcher, available=True)
+    music.set_music_hub(hub)
+    yield hub
+    music.set_music_hub(None)

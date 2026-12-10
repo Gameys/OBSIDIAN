@@ -75,6 +75,17 @@ def self_check() -> str:
         results.append("integrations=ok")
     except Exception as exc:
         results.append(f"integrations=FAIL:{type(exc).__name__}")
+    try:  # Music widget: Windows media controls (read-only: count the sessions)
+        import asyncio
+
+        from winrt.windows.media.control import GlobalSystemMediaTransportControlsSessionManager as M
+        from winrt.windows.storage.streams import Buffer  # noqa: F401  (album art)
+
+        async def _count() -> int:
+            return len((await M.request_async()).get_sessions())
+        results.append(f"media=ok:{asyncio.run(_count())}")
+    except Exception as exc:
+        results.append(f"media=FAIL:{type(exc).__name__}")
     try:
         import requests
         r = requests.get("https://www.googleapis.com/discovery/v1/apis?name=calendar&preferred=true", timeout=8)

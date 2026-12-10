@@ -75,6 +75,12 @@ class SettingsPage(Page):
         add.clicked.connect(lambda: self.window().widgets.add())
         wcard.body.addWidget(SettingRow("New widget", "Each widget has its own contents, size and position.", add))
         wcard.body.addWidget(divider())
+        add_music = button("Add music widget", "", "music")
+        add_music.clicked.connect(lambda: self.window().widgets.add_music())
+        wcard.body.addWidget(SettingRow(
+            "Music widget", "Shows what's playing in Apple Music, with play/pause, next and previous. "
+            "Uses Windows' media controls, so no Apple sign-in is needed.", add_music))
+        wcard.body.addWidget(divider())
         self.lock_switch = ToggleSwitch(False)
         self.lock_switch.toggled.connect(lambda v: self.window().widgets.lock_all(v))
         wcard.body.addWidget(SettingRow(

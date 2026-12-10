@@ -27,7 +27,8 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Focus labels** | Tag what each focus session was for (e.g. Math, Coding, Reading) using the **Focusing on** picker under the timer. **Manage labels…** adds, renames, recolours (any colour) and deletes labels; deleting one keeps its time. The **By label** card shows where your focus went today, this week or over 30 days, and desktop widgets show the current label |
 | **Session length** | Type any focus or break length under the timer, or tap a preset (15/25/45/60/90). The new length applies immediately when the timer is idle, otherwise from the next session |
 | **Personalise** | In **Settings → Personalise**: choose one of 7 themes (including a light one) or pick your own Accent, Background, Panel and Text colours, with a live preview. You can also rename the app and replace its logo, which changes it in the window, sidebar, tray, taskbar, widget and desktop shortcut. Click **Apply & restart**. Internally it stays `OBSIDIAN.exe` with the same data folder, so renaming never affects updates, startup or your data |
-| **Desktop widgets** | As many desktop cards as you like, each showing what you choose (clock, next event, upcoming events, primary objective, today's tasks, focus timer, progress, focus stats, pep talk) in the order you choose. Drag an edge or corner to resize; the contents scale. Right-click or ⚙ to customise, duplicate or remove a widget, or **lock its position & size** (or use Lock widgets in Settings or the tray to lock them all) |
+| **Music widget** | A desktop widget showing what's playing in **Apple Music**: album art, title, artist and album, a progress bar, and previous / play-pause / next buttons. Add one from the tray menu, Settings, or a widget's right-click menu, or add the **Music** section to any widget. It reads Windows' own media controls (the same info as the volume pop-up), so there is no Apple sign-in and nothing leaves your PC. Apple Music comes first; if it isn't open, it shows whatever else is playing (Spotify, or music in your browser) |
+| **Desktop widgets** | As many desktop cards as you like, each showing what you choose (clock, next event, upcoming events, primary objective, today's tasks, focus timer, progress, focus stats, pep talk, music) in the order you choose. Drag an edge or corner to resize; the contents scale. Right-click or ⚙ to customise, duplicate or remove a widget, or **lock its position & size** (or use Lock widgets in Settings or the tray to lock them all) |
 | **Windows** | Single-file `OBSIDIAN.exe` with no console, launch at startup (toggle), system tray, minimise or close to tray, always-on-top, remembered window position and size, desktop shortcut, single instance |
 
 ---
@@ -41,6 +42,10 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 **Desktop widgets**: as many as you like, each with its own sections, size and position. Drag an edge to resize (the contents scale), and lock them in place.
 
 ![Desktop widgets](docs/screenshots/widgets.png)
+
+**Music widget**: what's playing in Apple Music, with album art, progress, and previous / play-pause / next
+
+<img src="docs/screenshots/music-widget.png" alt="Music widget" width="420">
 
 **Focus timer**: set any length in hours, minutes and seconds (or pick a preset), then watch the same big digits count down
 

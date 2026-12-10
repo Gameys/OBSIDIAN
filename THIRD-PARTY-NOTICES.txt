@@ -18,6 +18,7 @@ caldav — Apache License 2.0 (dual-licensed GPL-3.0-or-later OR Apache-2.0; use
 icalendar — BSD 2-Clause License — https://github.com/collective/icalendar
 tzdata — Apache License 2.0 — https://github.com/python/tzdata
 cryptography — Apache License 2.0 OR BSD 3-Clause — https://github.com/pyca/cryptography
+PyWinRT (winrt-runtime, winrt-Windows.*) — MIT License — https://github.com/pywinrt/pywinrt
 sqlcipher3 / SQLCipher Community Edition — zlib/libpng & BSD-style licenses — https://www.zetetic.net/sqlcipher/
 OpenSSL (bundled by cryptography / SQLCipher) — Apache License 2.0 — https://www.openssl.org/
 SQLite — Public domain — https://sqlite.org/
