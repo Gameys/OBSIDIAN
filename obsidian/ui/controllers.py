@@ -175,11 +175,18 @@ class FocusController(QObject):
         self.timer = QTimer(self)
         self.timer.setInterval(250)
         self.timer.timeout.connect(self._on_timer)
-        self.timer.start()
+        self.engine.changed.connect(self._follow_engine)  # tick only while a session runs
         self._last_second = -1
+        self._follow_engine()
 
     def snapshot(self) -> FocusSnapshot:
         return self.engine.snapshot()
+
+    def _follow_engine(self, *_args) -> None:
+        if self.engine.running and not self.timer.isActive():
+            self.timer.start()
+        elif not self.engine.running and self.timer.isActive():
+            self.timer.stop()
 
     def _on_timer(self) -> None:
         self.engine.tick()

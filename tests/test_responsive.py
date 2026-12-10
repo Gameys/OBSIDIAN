@@ -72,7 +72,8 @@ def test_heatmap_trims_to_recent_weeks_when_narrow(qapp, ctx):
 def test_every_page_renders_in_every_mode(window, ctx, qapp, mode):
     _ready(window, ctx, qapp)
     window.apply_layout_mode(mode, force=True)
-    for key, page in window.page_widgets.items():
+    for key in window.page_widgets:  # every page (builds any that aren't built yet)
+        page = window.page_widgets[key]
         window.navigate(key)
         qapp.processEvents()
         assert page.grab().width() > 0

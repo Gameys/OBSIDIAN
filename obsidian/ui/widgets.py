@@ -436,7 +436,10 @@ class SettingRow(QWidget):
         text.setSpacing(2)
         text.addWidget(label(title, "body", wrap=True))
         self.description_label = label(description, "muted", wrap=True)
-        self.description_label.setVisible(bool(description))
+        if not description:
+            # Only ever hide here: showing a widget that has no parent yet makes Qt create a
+            # top-level OS window for it (slow, ~40 ms each, and it can flash on screen).
+            self.description_label.hide()
         text.addWidget(self.description_label)
         lay.setSpacing(16)
         lay.addLayout(text, 1)

@@ -21,17 +21,33 @@ from pathlib import Path
 from typing import Any, Callable
 from urllib.parse import parse_qs, urlparse
 
-import requests
-from google.auth.exceptions import RefreshError, TransportError
-from google.auth.transport.requests import AuthorizedSession, Request
-from google.oauth2.credentials import Credentials
+from typing import TYPE_CHECKING
 
 from obsidian.core.models import CalendarEvent, CalendarInfo
 from obsidian.core.timeutil import UTC, local_midnight, parse_rfc3339
 from obsidian.integrations.base import AuthError, CalendarError, NetworkError
 from obsidian.integrations.secure_store import SecureStore
 
+if TYPE_CHECKING:
+    from google.oauth2.credentials import Credentials
+
 log = logging.getLogger(__name__)
+
+# The Google auth / HTTP libraries take about a second to import, so they're loaded on first use
+# (sign-in or sync, both in the background) instead of while OBSIDIAN is starting up.
+requests = RefreshError = TransportError = AuthorizedSession = Request = Credentials = None  # type: ignore
+
+
+def _google() -> None:
+    global requests, RefreshError, TransportError, AuthorizedSession, Request, Credentials
+    if Credentials is not None:
+        return
+    import requests as _requests
+    from google.auth.exceptions import RefreshError as _refresh, TransportError as _transport
+    from google.auth.transport.requests import AuthorizedSession as _session, Request as _request
+    from google.oauth2.credentials import Credentials as _credentials
+    requests, RefreshError, TransportError = _requests, _refresh, _transport
+    AuthorizedSession, Request, Credentials = _session, _request, _credentials
 
 SCOPES = ["https://www.googleapis.com/auth/calendar.readonly"]
 API = "https://www.googleapis.com/calendar/v3"
@@ -164,7 +180,7 @@ class GoogleCalendarProvider:
 
     def __init__(self, store: SecureStore, session_factory: Callable[[Credentials], Any] | None = None):
         self.store = store
-        self._session_factory = session_factory or AuthorizedSession
+        self._session_factory = session_factory  # default: google's AuthorizedSession (loaded lazily)
         self._creds: Credentials | None = None
 
     # ---- client configuration -------------------------------------------
@@ -205,6 +221,7 @@ class GoogleCalendarProvider:
                 expiry = datetime.fromisoformat(token["expiry"]).replace(tzinfo=None)
             except ValueError:
                 expiry = None
+        _google()
         self._creds = Credentials(
             token=token.get("token"),
             refresh_token=token.get("refresh_token"),
@@ -300,6 +317,7 @@ class GoogleCalendarProvider:
         self._creds = None
         revoke = token.get("refresh_token") or token.get("token")
         if revoke:
+            _google()
             try:  # best effort; local removal already happened
                 requests.post("https://oauth2.googleapis.com/revoke", params={"token": revoke},
                               timeout=10)
@@ -308,6 +326,7 @@ class GoogleCalendarProvider:
 
     # ---- HTTP -----------------------------------------------------------
     def _session(self):
+        _google()
         creds = self._load_credentials()
         if creds is None:
             raise AuthError("Google Calendar is not connected.")
@@ -320,9 +339,10 @@ class GoogleCalendarProvider:
             except TransportError:
                 raise NetworkError("Can't reach Google. Showing cached events.") from None
             self._save_credentials(creds)
-        return self._session_factory(creds)
+        return (self._session_factory or AuthorizedSession)(creds)
 
     def _get(self, path: str, params: dict[str, Any] | None = None) -> dict[str, Any]:
+        _google()
         session = self._session()
         try:
             resp = session.get(API + path, params=params, timeout=TIMEOUT)

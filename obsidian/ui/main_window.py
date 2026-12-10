@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import logging
+from collections.abc import Mapping
 from pathlib import Path
+from typing import Callable
 
 from PySide6.QtCore import QByteArray, QEvent, QSize, Qt, QTimer
 from PySide6.QtGui import QAction, QCloseEvent, QFont, QIcon, QKeySequence, QPainter, QShortcut
@@ -49,6 +51,49 @@ def app_icon() -> QIcon:
     return branding.app_icon()
 
 
+class LazyPages(Mapping):
+    """Page widgets, each built the first time it is needed.
+
+    ``pages[key]`` builds the page if necessary. ``values()`` / ``items()`` only cover pages that
+    already exist, so refresh loops never force a build (a new page reads fresh data anyway).
+    """
+
+    def __init__(self, factories: dict[str, Callable[[], QWidget]],
+                 on_build: Callable[[str, QWidget], None]) -> None:
+        self._factories = factories
+        self._built: dict[str, QWidget] = {}
+        self._on_build = on_build
+
+    def __getitem__(self, key: str) -> QWidget:
+        page = self._built.get(key)
+        if page is None:
+            factory = self._factories[key]  # KeyError for unknown pages
+            page = self._built[key] = factory()
+            self._on_build(key, page)
+        return page
+
+    def __iter__(self):
+        return iter(self._factories)
+
+    def __len__(self) -> int:
+        return len(self._factories)
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._factories
+
+    def values(self):  # type: ignore[override]
+        return list(self._built.values())
+
+    def items(self):  # type: ignore[override]
+        return list(self._built.items())
+
+    def is_built(self, key: str) -> bool:
+        return key in self._built
+
+    def missing(self) -> list[str]:
+        return [k for k in self._factories if k not in self._built]
+
+
 class MainWindow(QMainWindow):
     def __init__(self, ctx: AppContext, hub: Hub) -> None:
         super().__init__()
@@ -75,17 +120,18 @@ class MainWindow(QMainWindow):
         shell_lay.setSpacing(0)
         shell_lay.addWidget(self._build_sidebar())
         self.pages = QStackedWidget()
-        self.page_widgets = {
-            "dashboard": DashboardPage(ctx, hub),
-            "calendar": CalendarPage(ctx, hub),
-            "tasks": TasksPage(ctx, hub),
-            "goals": GoalsPage(ctx, hub),
-            "focus": FocusPage(ctx, hub),
-            "analytics": AnalyticsPage(ctx, hub),
-            "settings": SettingsPage(ctx, hub),
-        }
-        for w in self.page_widgets.values():
-            self.pages.addWidget(w)
+        # Only the dashboard is built before the window appears; the other pages are built right
+        # after it is on screen (or instantly if you open one first). Saves ~1 s at startup.
+        self.page_widgets = LazyPages({
+            "dashboard": lambda: DashboardPage(ctx, hub),
+            "calendar": lambda: CalendarPage(ctx, hub),
+            "tasks": lambda: TasksPage(ctx, hub),
+            "goals": lambda: GoalsPage(ctx, hub),
+            "focus": lambda: FocusPage(ctx, hub),
+            "analytics": lambda: AnalyticsPage(ctx, hub),
+            "settings": lambda: SettingsPage(ctx, hub),
+        }, self._page_built)
+        self.page_widgets["dashboard"]
         shell_lay.addWidget(self.pages, 1)
         self.root.addWidget(shell)
 
@@ -142,6 +188,10 @@ class MainWindow(QMainWindow):
         self._geometry_timer.timeout.connect(self._save_geometry)
         self._restore_geometry()
         self.apply_layout_mode(self.mode_for_width(self.width()), force=True)
+        self._prebuild = QTimer(self)  # build the remaining pages one by one once we're on screen
+        self._prebuild.setSingleShot(True)
+        self._prebuild.timeout.connect(self._build_next_page)
+        self._prebuild.start(600)
         if ctx.settings.get("always_on_top"):
             self.setWindowFlag(Qt.WindowType.WindowStaysOnTopHint, True)
 
@@ -320,6 +370,19 @@ class MainWindow(QMainWindow):
         self.tray.show()
 
     # ---- navigation ----------------------------------------------------------------
+    def _page_built(self, key: str, page: QWidget) -> None:
+        self.pages.addWidget(page)
+        if self.hub.mode:
+            page.set_mode(self.hub.mode)
+
+    def _build_next_page(self) -> None:
+        """One page per event-loop turn, so the window stays responsive while they're built."""
+        missing = self.page_widgets.missing()
+        if missing:
+            self.page_widgets[missing[0]]
+            if len(missing) > 1:
+                self._prebuild.start(0)
+
     def navigate(self, key: str) -> None:
         if key not in self.page_widgets:
             return
