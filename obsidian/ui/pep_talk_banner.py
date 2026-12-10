@@ -4,7 +4,7 @@ from __future__ import annotations
 import random
 from datetime import datetime, timedelta
 
-from PySide6.QtCore import QSize, Qt, QTimer
+from PySide6.QtCore import QSize, Qt, QTimer, Signal
 from PySide6.QtGui import QFont
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QLabel, QWidget
 
@@ -42,6 +42,8 @@ def focus_state(ctx, now: datetime | None = None) -> pep_talk.FocusState:
 
 
 class PepTalkBanner(QFrame):
+    quote_changed = Signal(str, str)  # (text, mood) - the TopBar bridge mirrors the banner
+
     def __init__(self, ctx, hub: Hub, parent: QWidget | None = None, rng: random.Random | None = None) -> None:
         super().__init__(parent)
         self.ctx = ctx
@@ -90,12 +92,18 @@ class PepTalkBanner(QFrame):
             self.raw = pep_talk.pick(mood, self.rng, avoid=self.raw)
             self.mood = mood
             self.rotate_timer.start(self.rng.randint(MIN_ROTATE_MIN, MAX_ROTATE_MIN) * 60 * 1000)
-        self.text.setText(pep_talk.fill(self.raw, s))  # numbers stay current between rotations
+        text = pep_talk.fill(self.raw, s)  # numbers stay current between rotations
+        if text != self.text.text():
+            self.text.setText(text)
+            self.quote_changed.emit(text, mood)
         icon_name, color_token = MOOD_STYLE.get(mood, ("sun", "ACCENT"))
         color = getattr(theme, color_token)
         self.icon.setPixmap(icons.pixmap(icon_name, 18, color, 1.9))
         self.bar.color = color
         self.bar.update()
+
+    def current_quote(self) -> tuple[str, str]:
+        return self.text.text(), self.mood
 
     def _on_setting(self, key: str, value) -> None:
         if key == "pep_talk":

@@ -203,6 +203,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.page:
         win.navigate(args.page)
     server.newConnection.connect(lambda: (server.nextPendingConnection(), win.show_and_raise()))
+    if not args.smoke_test:  # local pipe for TopBar: focus timer, pep talk, today's numbers
+        from obsidian.ui.bar_bridge import BarBridge
+        win.bar_bridge = BarBridge(ctx, hub, win, win.page_widgets["dashboard"].pep, parent=win)
 
     start_hidden = (args.minimized and ctx.settings.get("start_minimized") and not ctx.first_run
                     and QSystemTrayIcon.isSystemTrayAvailable())

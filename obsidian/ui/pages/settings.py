@@ -138,6 +138,15 @@ class SettingsPage(Page):
             "Masks emails everywhere they appear (calendar names, connected accounts, events, tasks and "
             "desktop widgets), e.g. you@gmail.com becomes ••••••@gmail.com. Handy for screenshots and "
             "screen sharing.", hide))
+        bar = ToggleSwitch(bool(ctx.settings.get("bar_bridge")))
+        bar.toggled.connect(lambda v: ctx.settings.set("bar_bridge", v))
+        self.toggles["bar_bridge"] = bar
+        priv.body.addWidget(divider())
+        priv.body.addWidget(SettingRow(
+            "Share with TopBar",
+            "Lets TopBar show your focus timer, pep talk and today's progress, and start or pause focus from "
+            "the bar. It's a local connection that only your Windows account can open; nothing leaves this PC.",
+            bar))
         left.addWidget(priv)
 
         # Data -------------------------------------------------------------------
