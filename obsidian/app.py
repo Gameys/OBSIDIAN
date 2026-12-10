@@ -134,6 +134,8 @@ def _instance_key() -> str:
 
 
 def main(argv: list[str] | None = None) -> int:
+    from obsidian import startup_timing
+    startup_timing.mark("python")
     args = parse_args(sys.argv[1:] if argv is None else argv)
     setup_logging()
     log.info("Starting %s %s (frozen=%s)", APP_NAME, __version__, config.is_frozen())
@@ -153,6 +155,7 @@ def main(argv: list[str] | None = None) -> int:
     app.setApplicationName(APP_NAME)
     app.setApplicationVersion(__version__)
     app.setQuitOnLastWindowClosed(False)
+    startup_timing.mark("qt")
 
     # Single instance: if OBSIDIAN is already running, ask it to show itself and exit.
     key = _instance_key()
@@ -183,6 +186,7 @@ def main(argv: list[str] | None = None) -> int:
         if not _offer_fresh_start(str(exc)):
             return 2
         ctx = build_context()
+    startup_timing.mark("db")
     # Personalisation must be active before UI modules are imported (some read colours at import).
     theme.configure(ctx.settings.get("theme_preset"), ctx.settings.get("theme_overrides"))
     branding.configure(ctx.settings)
@@ -200,6 +204,7 @@ def main(argv: list[str] | None = None) -> int:
             log.warning("Could not refresh startup entry")
     hub = Hub(ctx)
     win = MainWindow(ctx, hub)
+    startup_timing.mark("window")
     if args.page:
         win.navigate(args.page)
     server.newConnection.connect(lambda: (server.nextPendingConnection(), win.show_and_raise()))
@@ -221,6 +226,11 @@ def main(argv: list[str] | None = None) -> int:
     ctx.settings.set("last_run_version", __version__)
     hub.sync.start()
 
+    def _shown() -> None:  # runs once the event loop has painted the first frame
+        startup_timing.mark("shown")
+        log.info("Startup timing: %s", startup_timing.summary())
+    QTimer.singleShot(0, _shown)
+
     if args.smoke_test:
         def finish() -> None:
             if args.screenshot:
@@ -233,7 +243,8 @@ def main(argv: list[str] | None = None) -> int:
                 f"page={win.current_page()} tray={win.tray is not None} widget={win.widget.isVisible()} "
                 f"font={theme.FONT_FAMILY} db={ctx.db.path} schema={ctx.db.schema_version} "
                 f"encrypted={ctx.db.encrypted and not is_plaintext(ctx.db.path)} "
-                f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}]\n",
+                f"sync={hub.sync.state} {self_check()} launch=[{config.launch_command(True)}] "
+                f"startup=[{startup_timing.summary()}]\n",
                 encoding="utf-8")
             if args.smoke_update and win.check_for_update():
                 win.install_pending_update()  # installs, then restarts into the new build

@@ -256,7 +256,13 @@ class DashboardPage(Page):
             self.hub.toast(str(exc), "error")
 
     # ---- rendering ----------------------------------------------------------
+    def showEvent(self, event) -> None:
+        super().showEvent(event)
+        self._tick()  # catch the clock up straight away after being hidden
+
     def _tick(self) -> None:
+        if not self.isVisible():  # nothing to update while in the tray or on another page
+            return
         now = datetime.now().astimezone()
         self.time_lbl.setText(now.strftime("%H:%M"))
         self.sec_lbl.setText(now.strftime("%S"))

@@ -77,7 +77,8 @@ class PepTalkBanner(QFrame):
         hub.focus_sessions_changed.connect(self.rotate)
         hub.day_changed.connect(lambda: self.rotate(force=True))
         hub.settings_changed.connect(self._on_setting)
-        self.setVisible(bool(ctx.settings.get("pep_talk")))
+        if not ctx.settings.get("pep_talk"):
+            self.hide()  # never setVisible(True) before we have a parent: it would open a window
         self.rotate(force=True)
 
     # ---- state ------------------------------------------------------------------
