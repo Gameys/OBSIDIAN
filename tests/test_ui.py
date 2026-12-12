@@ -138,6 +138,41 @@ def test_focus_controls(window, ctx, qapp):
     assert ctx.focus.phase.value == "short_break"
 
 
+def test_focus_ticking_sound_tracks_focus_session(window, ctx, qapp):
+    from PySide6.QtMultimedia import QMediaPlayer
+    from obsidian.services.focus import Phase
+
+    sounds = []
+
+    class FakePlayer:
+        state = QMediaPlayer.PlaybackState.StoppedState
+
+        def playbackState(self):
+            return self.state
+
+        def play(self):
+            sounds.append("play")
+            self.state = QMediaPlayer.PlaybackState.PlayingState
+
+        def pause(self):
+            sounds.append("pause")
+            self.state = QMediaPlayer.PlaybackState.PausedState
+
+        def stop(self):
+            sounds.append("stop")
+            self.state = QMediaPlayer.PlaybackState.StoppedState
+
+    window.hub.focus._tick_player = FakePlayer()
+    ctx.focus.start()
+    ctx.focus.pause()
+    ctx.focus.start()
+    ctx.focus.reset()
+    ctx.focus.select_phase(Phase.SHORT_BREAK)
+    ctx.focus.start()
+
+    assert sounds == ["play", "pause", "play", "stop", "stop", "stop"]
+
+
 def test_close_hides_to_tray_and_window_prefs(window, ctx, qapp):
     _skip_onboarding(window, ctx, qapp)
     if window.tray is None:

@@ -5,7 +5,8 @@ import logging
 import sys
 from typing import Any, Callable
 
-from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
+from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, QUrl, Signal, Slot
+from PySide6.QtMultimedia import QAudioOutput, QMediaPlayer
 
 from obsidian.config import resource_path
 from obsidian.context import AppContext
@@ -170,13 +171,38 @@ class FocusController(QObject):
         self.ctx = ctx
         self.engine = ctx.focus
         self.engine.changed.connect(lambda snap: self.tick.emit(snap))
+        self.engine.changed.connect(self._sync_tick_sound)
         self.engine.phase_completed.connect(self._on_completed)
         self.engine.session_recorded.connect(self.sessions_changed.emit)
+        sound_path = resource_path("assets", "spinopel-quartz-clock-ticking-one-minute-253102.mp3")
+        self._tick_output = QAudioOutput(self)
+        self._tick_output.setVolume(0.25)
+        self._tick_player = QMediaPlayer(self)
+        self._tick_player.setAudioOutput(self._tick_output)
+        self._tick_player.setLoops(QMediaPlayer.Loops.Infinite)
+        if sound_path.is_file():
+            self._tick_player.setSource(QUrl.fromLocalFile(str(sound_path)))
+        else:
+            log.error("Focus ticking sound is missing: %s", sound_path)
+        self._tick_player.errorOccurred.connect(self._on_tick_sound_error)
         self.timer = QTimer(self)
         self.timer.setInterval(250)
         self.timer.timeout.connect(self._on_timer)
         self.timer.start()
         self._last_second = -1
+
+    def _sync_tick_sound(self, snap: FocusSnapshot) -> None:
+        if snap.phase != Phase.FOCUS or not snap.started:
+            self._tick_player.stop()
+        elif snap.running:
+            if self._tick_player.playbackState() != QMediaPlayer.PlaybackState.PlayingState:
+                self._tick_player.play()
+        elif self._tick_player.playbackState() == QMediaPlayer.PlaybackState.PlayingState:
+            self._tick_player.pause()
+
+    @staticmethod
+    def _on_tick_sound_error(error: QMediaPlayer.Error, message: str) -> None:
+        log.error("Focus ticking sound playback failed (%s): %s", error.name, message)
 
     def snapshot(self) -> FocusSnapshot:
         return self.engine.snapshot()
