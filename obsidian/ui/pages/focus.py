@@ -228,7 +228,7 @@ class FocusPage(Page):
         self.cfg_card.body.addWidget(SettingRow("Sessions before long break", "", spin))
         self.toggles: dict[str, ToggleSwitch] = {}
         for key, title in (("auto_start_breaks", "Auto-start breaks"), ("auto_start_focus", "Auto-start focus"),
-                           ("notifications", "Break notifications")):
+                           ("notifications", "Break notifications"), ("tick_sound", "Ticking sound")):
             sw = ToggleSwitch(bool(ctx.settings.get(key)))
             sw.toggled.connect(lambda v, k=key: self._set(k, v))
             self.toggles[key] = sw

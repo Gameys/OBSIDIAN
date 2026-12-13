@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import logging
-import sys
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 
-from obsidian.config import resource_path
 from obsidian.context import AppContext
 from obsidian.core.timeutil import duration_text, now_utc
 from obsidian.services.calendar_sync import RETRY_DELAYS_SECONDS, SYNC_INTERVAL_SECONDS, SyncReport
 from obsidian.services.focus import FocusSnapshot, Phase, phase_seconds
+from obsidian.ui import sounds
+from obsidian.ui.sounds import play_chime
 
 log = logging.getLogger(__name__)
 
@@ -178,6 +178,7 @@ class FocusController(QObject):
         self.engine.changed.connect(self._follow_engine)  # tick only while a session runs
         self._last_second = -1
         self._follow_engine()
+        self.ticker = TickPlayer(ctx, self)
 
     def snapshot(self) -> FocusSnapshot:
         return self.engine.snapshot()
@@ -207,18 +208,50 @@ class FocusController(QObject):
             title = "Break is over"
             msg = "Ready for the next focus session?"
         play_chime()
+        self.ticker.sync()  # the chime stops the ticking loop; resume it after the chime
         self.notify.emit(title, msg)
 
 
-def play_chime() -> None:
-    if sys.platform != "win32":
-        return
-    try:
-        import winsound
-        wav = resource_path("assets", "chime.wav")
-        if wav.exists():
-            winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        else:
-            winsound.MessageBeep(winsound.MB_ICONASTERISK)
-    except RuntimeError:
-        pass
+class TickPlayer(QObject):
+    """Loops the one-minute ticking recording while a focus session runs ("Ticking sound").
+
+    Starts when focus starts or resumes, stops on pause, reset, skip or the end of the session.
+    If the chime is still playing, the loop waits for it instead of cutting it off.
+    """
+
+    def __init__(self, ctx: AppContext, parent: QObject | None = None,
+                 start: Callable[[], bool] = sounds.start_ticking,
+                 stop: Callable[[], None] = sounds.stop_ticking,
+                 chime_left: Callable[[], float] = sounds.chime_left,
+                 is_playing: Callable[[], bool] = sounds.ticking) -> None:
+        super().__init__(parent)
+        self.ctx = ctx
+        self.engine = ctx.focus
+        self._start, self._stop, self._chime_left, self._is_playing = start, stop, chime_left, is_playing
+        self.playing = False
+        self.later = QTimer(self)  # start once the chime has finished
+        self.later.setSingleShot(True)
+        self.later.timeout.connect(self.sync)
+        self.engine.changed.connect(self.sync)
+        ctx.settings.changed.connect(lambda key, _v: self.sync() if key == "tick_sound" else None)
+        self.sync()
+
+    def wanted(self) -> bool:
+        return (self.engine.running and self.engine.phase == Phase.FOCUS
+                and bool(self.ctx.settings.get("tick_sound")))
+
+    def sync(self, *_args) -> None:
+        if not self.wanted():
+            self.later.stop()
+            if self.playing:
+                self.playing = False
+                self._stop()
+            return
+        if self.playing and self._is_playing():
+            return
+        self.playing = False  # e.g. the chime took over the sound device
+        wait = self._chime_left()
+        if wait > 0:
+            self.later.start(int(wait * 1000) + 50)
+            return
+        self.playing = bool(self._start())

@@ -113,3 +113,13 @@ def music_hub():
     music.set_music_hub(hub)
     yield hub
     music.set_music_hub(None)
+
+
+@pytest.fixture(autouse=True)
+def _silent_sounds(monkeypatch):
+    """Tests never play sounds on the user's speakers, and start with no chime in progress."""
+    from obsidian.ui import sounds
+    monkeypatch.setattr(sounds, "_play", lambda name, loop=False, beep_if_missing=False: True)
+    monkeypatch.setattr(sounds, "_stop", lambda: None)
+    monkeypatch.setattr(sounds, "_last_chime", 0.0)
+    monkeypatch.setattr(sounds, "_looping", False)

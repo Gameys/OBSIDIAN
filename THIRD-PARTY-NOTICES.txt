@@ -27,6 +27,7 @@ PyInstaller bootloader — GPL-2.0-or-later with the PyInstaller bootloader exce
   permits distributing the bundled application under any license — https://pyinstaller.org/
 
 Inter typeface — SIL Open Font License 1.1 — © The Inter Project Authors — https://rsms.me/inter/
+Focus ticking sound (obsidian/assets/focus_ticking.wav) — "Quartz clock ticking (one minute)", trimmed to 60 s to loop, by spinopel, Pixabay (ID 253102) — Pixabay Content License — https://pixabay.com/service/license-summary/
   Full license text: obsidian/assets/fonts/Inter-LICENSE.txt
 
 "Google Calendar" is a trademark of Google LLC. "iCloud" is a trademark of Apple Inc.

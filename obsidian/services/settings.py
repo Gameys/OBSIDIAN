@@ -25,6 +25,7 @@ DEFAULTS: dict[str, Any] = {
     "daily_focus_target_minutes": 240,
     "daily_task_target": 5,
     "notifications": True,
+    "tick_sound": True,             # loop a ticking-clock recording during focus sessions
     "window_geometry": None,
     "window_state": None,
     "tray_hint_shown": False,
