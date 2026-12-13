@@ -208,26 +208,30 @@ class FocusController(QObject):
             title = "Break is over"
             msg = "Ready for the next focus session?"
         play_chime()
+        self.ticker.sync()  # the chime stops the ticking loop; resume it after the chime
         self.notify.emit(title, msg)
 
 
 class TickPlayer(QObject):
-    """A soft clock tick each second of a running focus session ("Ticking sound" setting).
+    """Loops the one-minute ticking recording while a focus session runs ("Ticking sound").
 
-    Ticks land exactly when the countdown's second changes: a precise single-shot timer is
-    re-aimed at the next whole second after every tick, so it never drifts from the display.
+    Starts when focus starts or resumes, stops on pause, reset, skip or the end of the session.
+    If the chime is still playing, the loop waits for it instead of cutting it off.
     """
 
     def __init__(self, ctx: AppContext, parent: QObject | None = None,
-                 play: Callable[[], bool] = sounds.play_tick) -> None:
+                 start: Callable[[], bool] = sounds.start_ticking,
+                 stop: Callable[[], None] = sounds.stop_ticking,
+                 chime_left: Callable[[], float] = sounds.chime_left,
+                 is_playing: Callable[[], bool] = sounds.ticking) -> None:
         super().__init__(parent)
         self.ctx = ctx
         self.engine = ctx.focus
-        self._play = play
-        self.timer = QTimer(self)
-        self.timer.setSingleShot(True)
-        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
-        self.timer.timeout.connect(self._fire)
+        self._start, self._stop, self._chime_left, self._is_playing = start, stop, chime_left, is_playing
+        self.playing = False
+        self.later = QTimer(self)  # start once the chime has finished
+        self.later.setSingleShot(True)
+        self.later.timeout.connect(self.sync)
         self.engine.changed.connect(self.sync)
         ctx.settings.changed.connect(lambda key, _v: self.sync() if key == "tick_sound" else None)
         self.sync()
@@ -238,16 +242,16 @@ class TickPlayer(QObject):
 
     def sync(self, *_args) -> None:
         if not self.wanted():
-            self.timer.stop()
+            self.later.stop()
+            if self.playing:
+                self.playing = False
+                self._stop()
             return
-        until_next = self.engine.remaining() % 1.0  # the display changes when this reaches 0
-        if until_next < 0.02:
-            until_next += 1.0
-        self.timer.start(max(1, int(round(until_next * 1000))))
-
-    def _fire(self) -> None:
-        if not self.wanted():
+        if self.playing and self._is_playing():
             return
-        if self.engine.remaining() > 0.5:  # the last second belongs to the chime
-            self._play()
-        self.sync()
+        self.playing = False  # e.g. the chime took over the sound device
+        wait = self._chime_left()
+        if wait > 0:
+            self.later.start(int(wait * 1000) + 50)
+            return
+        self.playing = bool(self._start())
