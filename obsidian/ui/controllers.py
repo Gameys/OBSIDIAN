@@ -2,16 +2,16 @@
 from __future__ import annotations
 
 import logging
-import sys
 from typing import Any, Callable
 
 from PySide6.QtCore import QObject, QRunnable, Qt, QThreadPool, QTimer, Signal, Slot
 
-from obsidian.config import resource_path
 from obsidian.context import AppContext
 from obsidian.core.timeutil import duration_text, now_utc
 from obsidian.services.calendar_sync import RETRY_DELAYS_SECONDS, SYNC_INTERVAL_SECONDS, SyncReport
 from obsidian.services.focus import FocusSnapshot, Phase, phase_seconds
+from obsidian.ui import sounds
+from obsidian.ui.sounds import play_chime
 
 log = logging.getLogger(__name__)
 
@@ -178,6 +178,7 @@ class FocusController(QObject):
         self.engine.changed.connect(self._follow_engine)  # tick only while a session runs
         self._last_second = -1
         self._follow_engine()
+        self.ticker = TickPlayer(ctx, self)
 
     def snapshot(self) -> FocusSnapshot:
         return self.engine.snapshot()
@@ -210,15 +211,43 @@ class FocusController(QObject):
         self.notify.emit(title, msg)
 
 
-def play_chime() -> None:
-    if sys.platform != "win32":
-        return
-    try:
-        import winsound
-        wav = resource_path("assets", "chime.wav")
-        if wav.exists():
-            winsound.PlaySound(str(wav), winsound.SND_FILENAME | winsound.SND_ASYNC | winsound.SND_NODEFAULT)
-        else:
-            winsound.MessageBeep(winsound.MB_ICONASTERISK)
-    except RuntimeError:
-        pass
+class TickPlayer(QObject):
+    """A soft clock tick each second of a running focus session ("Ticking sound" setting).
+
+    Ticks land exactly when the countdown's second changes: a precise single-shot timer is
+    re-aimed at the next whole second after every tick, so it never drifts from the display.
+    """
+
+    def __init__(self, ctx: AppContext, parent: QObject | None = None,
+                 play: Callable[[], bool] = sounds.play_tick) -> None:
+        super().__init__(parent)
+        self.ctx = ctx
+        self.engine = ctx.focus
+        self._play = play
+        self.timer = QTimer(self)
+        self.timer.setSingleShot(True)
+        self.timer.setTimerType(Qt.TimerType.PreciseTimer)
+        self.timer.timeout.connect(self._fire)
+        self.engine.changed.connect(self.sync)
+        ctx.settings.changed.connect(lambda key, _v: self.sync() if key == "tick_sound" else None)
+        self.sync()
+
+    def wanted(self) -> bool:
+        return (self.engine.running and self.engine.phase == Phase.FOCUS
+                and bool(self.ctx.settings.get("tick_sound")))
+
+    def sync(self, *_args) -> None:
+        if not self.wanted():
+            self.timer.stop()
+            return
+        until_next = self.engine.remaining() % 1.0  # the display changes when this reaches 0
+        if until_next < 0.02:
+            until_next += 1.0
+        self.timer.start(max(1, int(round(until_next * 1000))))
+
+    def _fire(self) -> None:
+        if not self.wanted():
+            return
+        if self.engine.remaining() > 0.5:  # the last second belongs to the chime
+            self._play()
+        self.sync()
