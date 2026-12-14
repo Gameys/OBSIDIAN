@@ -146,3 +146,21 @@ def window_ready(window, ctx, qapp):
 
 
 from tests.test_ui import window  # noqa: E402,F401  (fixture)
+
+
+def test_ten_hours_of_focus_gets_marathon_phrases():
+    import random
+    from datetime import datetime
+    from obsidian.services import pep_talk as pt
+
+    def state(minutes, hour=15):
+        return pt.FocusState(now=datetime(2026, 12, 14, hour, 0).astimezone(), focus_minutes=minutes,
+                             target_minutes=240, recent_minutes=30, running=False)
+    assert pt.mood(state(599)) != "marathon"
+    assert pt.mood(state(600)) == "marathon"
+    assert pt.mood(state(700, hour=1)) == "marathon"   # beats the late-night nagging
+    assert len(pt.PHRASES["marathon"]) >= 10
+    for phrase in pt.PHRASES["marathon"]:
+        text = pt.fill(phrase, state(615))
+        assert "{" not in text and "}" not in text      # every placeholder fills in
+    assert pt.pick("marathon", random.Random(1)) in pt.PHRASES["marathon"]

@@ -14,6 +14,7 @@ from obsidian.core.timeutil import format_hours
 DAY_START_HOUR = 8    # expected pace ramps from 08:00 ...
 DAY_END_HOUR = 20     # ... to the full daily target at 20:00
 GRIND_MINUTES = 120   # near-continuous focus that earns a "touch grass"
+MARATHON_MINUTES = 600  # 10 hours focused in one day: a league of its own
 
 
 @dataclass
@@ -32,11 +33,13 @@ class FocusState:
         return self.target_minutes * frac
 
 
-MOODS = ("late_night", "grinder", "target_met", "idle_morning", "idle_late", "behind", "on_track")
+MOODS = ("marathon", "late_night", "grinder", "target_met", "idle_morning", "idle_late", "behind", "on_track")
 
 
 def mood(s: FocusState) -> str:
     hour = s.now.hour
+    if s.focus_minutes >= MARATHON_MINUTES:
+        return "marathon"
     if (hour >= 23 or hour < 4) and (s.running or s.recent_minutes > 0):
         return "late_night"
     if s.recent_minutes >= GRIND_MINUTES or (s.target_minutes and s.focus_minutes >= 1.5 * s.target_minutes):
@@ -128,6 +131,22 @@ PHRASES: dict[str, list[str]] = {
         "Productivity: maxed. Social life: pending.",
         "Respectfully: go outside.",
         "{focus} today. Your keyboard wants a day off.",
+    ],
+    "marathon": [
+        "10 hours. You're not a person anymore, you're a phenomenon.",
+        "{focus} today. Somewhere a productivity guru just quit out of shame.",
+        "Double-digit hours. Monks are taking notes.",
+        "{focus} focused. Your chair has filed for workers' comp.",
+        "Ten hours of focus. That's not a workday, that's a legend's origin story.",
+        "{focus}. At this point the timer should be timing you breaks.",
+        "You've out-focused 99% of the planet today. Respectfully: go eat something.",
+        "10+ hours. The grass outside has forgotten what you look like.",
+        "{focus} in one day. Save some ambition for tomorrow.",
+        "Ten hours deep. Your future self is building you a statue.",
+        "Achievement unlocked: Absolute Unit. Hydrate.",
+        "{focus} focused and it's {time}. Hall of fame. Now log off.",
+        "This is what 'no days off' actually looks like. Respect, and rest.",
+        "Ten hours. The dream isn't chasing you — you're chasing it down.",
     ],
     "late_night": [
         "It's {time}. Sleep is also productive.",
