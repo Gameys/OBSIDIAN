@@ -19,6 +19,7 @@ from obsidian.ui.widgets import ColorBar, icon_button
 MIN_ROTATE_MIN, MAX_ROTATE_MIN = 40, 90   # "every random hour"
 RECHECK_MS = 5 * 60 * 1000
 MOOD_STYLE = {  # (icon, colour)
+    "marathon": ("star-fill", "WARNING"),
     "idle_morning": ("sun", "TEXT_2"), "idle_late": ("flame", "WARNING"), "behind": ("clock", "WARNING"),
     "on_track": ("check", "SUCCESS"), "target_met": ("star-fill", "SUCCESS"), "grinder": ("flame", "ACCENT"),
     "late_night": ("clock", "TEXT_2"),
