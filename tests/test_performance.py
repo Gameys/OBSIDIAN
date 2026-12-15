@@ -33,7 +33,7 @@ def test_pages_are_built_lazily_then_in_the_background(window, ctx, qapp):
     window._onboarding_done()  # navigation is disabled while the welcome screen shows
     pages = window.page_widgets
     assert pages.is_built("dashboard")
-    assert len(pages) == 7 and "settings" in pages and set(pages) >= {"focus", "analytics"}
+    assert len(pages) == 8 and "settings" in pages and set(pages) >= {"focus", "analytics"}
     if not pages.is_built("focus"):
         window.navigate("focus")             # opening a page builds it on the spot
         assert pages.is_built("focus") and window.current_page() == "focus"
@@ -42,7 +42,7 @@ def test_pages_are_built_lazily_then_in_the_background(window, ctx, qapp):
         qapp.processEvents()                 # the rest are built during idle time
         time.sleep(0.01)
     assert pages.missing() == []
-    assert window.pages.count() == 7
+    assert window.pages.count() == 8
 
 
 def test_startup_timing_summary():

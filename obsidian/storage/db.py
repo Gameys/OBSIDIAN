@@ -97,6 +97,18 @@ MIGRATIONS: list[str] = [
     CREATE UNIQUE INDEX idx_focus_labels_name ON focus_labels(name COLLATE NOCASE);
     ALTER TABLE focus_sessions ADD COLUMN label_id INTEGER REFERENCES focus_labels(id) ON DELETE SET NULL;
     """,
+    # v4: free-form notes
+    """
+    CREATE TABLE notes (
+        id         INTEGER PRIMARY KEY AUTOINCREMENT,
+        title      TEXT    NOT NULL DEFAULT '',
+        body       TEXT    NOT NULL DEFAULT '',
+        pinned     INTEGER NOT NULL DEFAULT 0,
+        created_at TEXT    NOT NULL,
+        updated_at TEXT    NOT NULL
+    );
+    CREATE INDEX idx_notes_order ON notes(pinned, updated_at);
+    """,
 ]
 
 

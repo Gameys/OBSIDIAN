@@ -65,6 +65,21 @@ def seed(ctx) -> None:
                        "WHEN 2 THEN ? ELSE ? END WHERE kind = 'focus'", tuple(ids))
         ctx.labels.select(ids[1])
 
+    if ctx.notes is not None:
+        for title, body in (
+            ("Books to read", "Deep Work\nThe Pragmatic Programmer\nFour Thousand Weeks"),
+            ("", "Ask Alex about the Q4 budget before Thursday"),
+            ("Lisbon offsite", "Flights: Tuesday morning\nHotel near Cais do Sodré\n\nPack: charger, passport, "
+                               "running shoes"),
+            ("Sync release ideas", "What went well\n- Offline cache held up all week\n- Retry logic is finally "
+                                   "boring\n\nNext\n- Show which calendar failed, not just that one did\n"
+                                   "- Let people pause syncing on battery\n\nQuestion for the team: do we still "
+                                   "need the old importer?"),
+        ):
+            n = ctx.notes.create(title, body)
+            if title == "Books to read":
+                ctx.notes.set_pinned(n.id, True)
+
     cr = CalendarRepository(ctx.db)
     cals = [CalendarInfo("google", "me@example.com", "Work", "#8FA6C8", True, "me@example.com"),
             CalendarInfo("google", "personal", "Personal", "#7FB59A", True, "me@example.com"),
@@ -140,7 +155,7 @@ def main(out_dir: str) -> None:
     win.resize(1360, 860)
     win.show()
     ctx.focus.start()
-    for key in ("dashboard", "calendar", "tasks", "goals", "focus", "analytics", "settings"):
+    for key in ("dashboard", "calendar", "tasks", "goals", "focus", "analytics", "notes", "settings"):
         win.navigate(key)
         for _ in range(5):
             app.processEvents()
@@ -155,7 +170,7 @@ def main(out_dir: str) -> None:
         print("saved tasks_agenda")
     for size, tag in (((980, 820), "medium"), ((440, 820), "compact")):
         win.resize(*size)
-        for key in ("dashboard", "focus", "tasks", "analytics", "goals", "calendar"):
+        for key in ("dashboard", "focus", "tasks", "analytics", "goals", "calendar", "notes"):
             win.navigate(key)
             for _ in range(5):
                 app.processEvents()

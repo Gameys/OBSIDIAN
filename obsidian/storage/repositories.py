@@ -5,7 +5,7 @@ import json
 from datetime import date, datetime
 from typing import Any, Iterable
 
-from obsidian.core.models import CalendarEvent, CalendarInfo, FocusLabel, FocusSession, Goal, Task
+from obsidian.core.models import CalendarEvent, CalendarInfo, FocusLabel, FocusSession, Goal, Note, Task
 from obsidian.core.timeutil import from_utc_str, now_utc, to_utc_str
 from obsidian.storage.db import Database
 
@@ -274,6 +274,41 @@ class LabelRepository:
         with self.db.transaction() as conn:  # sessions keep their time, just lose the label
             conn.execute("UPDATE focus_sessions SET label_id = NULL WHERE label_id = ?", (label_id,))
             conn.execute("DELETE FROM focus_labels WHERE id = ?", (label_id,))
+
+
+class NoteRepository:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    @staticmethod
+    def _row(r) -> Note:
+        return Note(id=r["id"], title=r["title"], body=r["body"], pinned=bool(r["pinned"]),
+                    created_at=from_utc_str(r["created_at"]), updated_at=from_utc_str(r["updated_at"]))
+
+    def all(self) -> list[Note]:
+        """Pinned first, then the most recently edited."""
+        return [self._row(r) for r in
+                self.db.query("SELECT * FROM notes ORDER BY pinned DESC, updated_at DESC, id DESC")]
+
+    def get(self, note_id: int) -> Note | None:
+        r = self.db.query_one("SELECT * FROM notes WHERE id = ?", (note_id,))
+        return self._row(r) if r else None
+
+    def add(self, title: str, body: str) -> Note:
+        now = to_utc_str(now_utc())
+        cur = self.db.execute("INSERT INTO notes(title, body, created_at, updated_at) VALUES(?,?,?,?)",
+                              (title, body, now, now))
+        return self.get(cur.lastrowid)  # type: ignore[arg-type,return-value]
+
+    def update(self, note_id: int, title: str, body: str) -> None:
+        self.db.execute("UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ?",
+                        (title, body, to_utc_str(now_utc()), note_id))
+
+    def set_pinned(self, note_id: int, pinned: bool) -> None:
+        self.db.execute("UPDATE notes SET pinned = ? WHERE id = ?", (int(pinned), note_id))
+
+    def delete(self, note_id: int) -> None:
+        self.db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
 
 
 class CalendarRepository:

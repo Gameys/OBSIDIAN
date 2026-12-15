@@ -75,6 +75,28 @@ class FocusLabel:
 
 
 @dataclass
+class Note:
+    id: int
+    title: str
+    body: str
+    pinned: bool
+    created_at: datetime
+    updated_at: datetime
+
+    @property
+    def blank(self) -> bool:
+        return not self.title.strip() and not self.body.strip()
+
+    @property
+    def heading(self) -> str:
+        """The title, or the first line of text when there isn't one."""
+        if self.title.strip():
+            return self.title.strip()
+        first = next((ln.strip() for ln in self.body.splitlines() if ln.strip()), "")
+        return first[:120] or "Untitled note"
+
+
+@dataclass
 class CalendarInfo:
     source: str  # "google" | "icloud"
     calendar_id: str
