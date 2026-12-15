@@ -16,11 +16,13 @@ from obsidian.services.calendar_sync import CalendarSyncService
 from obsidian.services.focus import PomodoroEngine
 from obsidian.services.goals import GoalService
 from obsidian.services.labels import LabelService
+from obsidian.services.notes import NoteService
 from obsidian.services.settings import SettingsService
 from obsidian.services.tasks import TaskService
 from obsidian.storage.db import Database, DatabaseKeyError, is_plaintext
 from obsidian.storage.repositories import (
-    CalendarRepository, FocusRepository, GoalRepository, LabelRepository, SettingsRepository, TaskRepository,
+    CalendarRepository, FocusRepository, GoalRepository, LabelRepository, NoteRepository, SettingsRepository,
+    TaskRepository,
 )
 
 
@@ -39,6 +41,7 @@ class AppContext:
     first_run: bool
     agenda: AgendaTaskLinker | None = None
     labels: LabelService | None = None
+    notes: NoteService | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -100,4 +103,5 @@ def build_context(db_path: Path | str | None = None, store: SecureStore | None =
         first_run=not settings.get("onboarded"),
         agenda=AgendaTaskLinker(tasks, calendar, settings),
         labels=labels,
+        notes=NoteService(NoteRepository(db)),
     )

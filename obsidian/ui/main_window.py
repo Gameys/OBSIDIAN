@@ -28,6 +28,7 @@ from obsidian.ui.pages.calendar import CalendarPage
 from obsidian.ui.pages.dashboard import DashboardPage
 from obsidian.ui.pages.focus import FocusPage, mmss
 from obsidian.ui.pages.goals import GoalsPage
+from obsidian.ui.pages.notes import NotesPage
 from obsidian.ui.pages.settings import SettingsPage
 from obsidian.ui.pages.tasks import TasksPage
 from obsidian.ui.rows import TaskDialog
@@ -43,6 +44,7 @@ NAV = [
     ("goals", "Goals", "goals"),
     ("focus", "Focus", "focus"),
     ("analytics", "Analytics", "analytics"),
+    ("notes", "Notes", "notes"),
     ("settings", "Settings", "settings"),
 ]
 
@@ -129,6 +131,7 @@ class MainWindow(QMainWindow):
             "goals": lambda: GoalsPage(ctx, hub),
             "focus": lambda: FocusPage(ctx, hub),
             "analytics": lambda: AnalyticsPage(ctx, hub),
+            "notes": lambda: NotesPage(ctx, hub),
             "settings": lambda: SettingsPage(ctx, hub),
         }, self._page_built)
         self.page_widgets["dashboard"]
@@ -151,6 +154,7 @@ class MainWindow(QMainWindow):
         for i, (key, _t, _i) in enumerate(NAV, start=1):
             QShortcut(QKeySequence(f"Ctrl+{i}"), self, activated=lambda k=key: self.navigate(k))
         QShortcut(QKeySequence("Ctrl+N"), self, activated=lambda: TaskDialog(ctx, self).exec())
+        QShortcut(QKeySequence("Ctrl+Shift+N"), self, activated=self.new_note)
         QShortcut(QKeySequence("Ctrl+R"), self, activated=hub.sync.sync_now)
         QShortcut(QKeySequence("Ctrl+Q"), self, activated=self.quit)
 
@@ -391,6 +395,11 @@ class MainWindow(QMainWindow):
         self.pages.setCurrentWidget(self.page_widgets[key])
         self.nav_buttons[key].setChecked(True)
 
+    def new_note(self) -> None:
+        self.navigate("notes")
+        if self.current_page() == "notes":  # not while the welcome screen is showing
+            self.page_widgets["notes"].new_note()
+
     def current_page(self) -> str:
         w = self.pages.currentWidget()
         return next(k for k, v in self.page_widgets.items() if v is w)
@@ -449,6 +458,8 @@ class MainWindow(QMainWindow):
     def quit(self) -> None:
         self._quitting = True
         self._save_geometry()
+        if self.page_widgets.is_built("notes"):
+            self.page_widgets["notes"].flush()  # the last few keystrokes
         engine = self.ctx.focus
         if engine.elapsed() > 0:
             engine.pause()

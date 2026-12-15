@@ -19,6 +19,7 @@ class Hub(QObject):
     day_changed = Signal()
     update_available = Signal(str)  # path of a pending build, or "" when none
     labels_changed = Signal()
+    notes_changed = Signal()
     mode = "wide"  # responsive layout: wide | medium | compact (set by the main window)
 
     def __init__(self, ctx: AppContext, parent: QObject | None = None) -> None:
@@ -31,6 +32,8 @@ class Hub(QObject):
         ctx.settings.changed.connect(self.settings_changed.emit)
         if ctx.labels is not None:
             ctx.labels.changed.connect(self.labels_changed.emit)
+        if ctx.notes is not None:
+            ctx.notes.changed.connect(self.notes_changed.emit)
         self.focus.sessions_changed.connect(self.focus_sessions_changed.emit)
         self.sync.finished.connect(lambda _r: self.calendar_changed.emit())
         # Agenda as tasks: keep event tasks in step with the calendar

@@ -107,6 +107,7 @@ def test_focus_commands_and_pushes(qapp, bridge, ctx):
     m = c.wait(lambda m: m["focus"]["running"])
     assert ctx.focus.running
     assert m["focus"]["ends_at"] == pytest.approx(time.time() + ctx.focus.remaining(), abs=2)
+    time.sleep(0.05)  # Windows' clock moves in ~16 ms steps: pausing within one leaves elapsed at exactly 0
     c.send({"cmd": "focus.toggle"})
     c.wait(lambda m: not m["focus"]["running"] and m["focus"]["elapsed"] > 0)
     assert not ctx.focus.running

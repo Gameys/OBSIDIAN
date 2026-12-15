@@ -14,6 +14,7 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 | **Dashboard** | Live clock and date, today's primary objective, daily progress ring (objectives, focus and tasks), focus hours, completed and outstanding tasks, focus streak, upcoming appointments and a countdown to the next event |
 | **Calendar** | Read-only Google Calendar sync over OAuth 2.0, multiple calendars with per-calendar toggles, sync every 5 minutes, an offline cache, retry with backoff after failures, a reconnect prompt when access expires, and optional iCloud over CalDAV |
 | **Tasks** | Create, edit and delete tasks, with priorities (Low to Urgent), deadlines, completion tracking, filters (Open, Today, Overdue, Completed) and search |
+| **Notes** | Write notes that save as you type. Search them, pin the important ones to the top, and press `Ctrl+Shift+N` from anywhere in the app to start a new one. They're stored in the same encrypted database as your tasks |
 | **Goals** | Daily objectives with one primary objective, completion tracking, carry-over from yesterday, a 30-day history chart, a streak and a completion rate |
 | **Focus** | Pomodoro timer where you set any length to the second, up to 99:59:59: type the hours, minutes and seconds into the big **Set duration** editor (or use ↑/↓), or pick 15m, 25m, 45m, 1h or 2h. Focus, short break and long break each have their own length. Once started, the same big digits count down, with a progress line underneath. A quartz clock **ticks** softly while you focus (a one-minute recording on a seamless loop; switch it off with **Ticking sound** in Timer settings; breaks are quiet). Start, pause, resume, reset and skip; long-break cycles; session logging; and break notifications with a chime |
 | **Analytics** | Daily and weekly focus hours, tasks completed, average session length, completion rate, streaks and a productivity history table |
@@ -78,6 +79,10 @@ OBSIDIAN is a personal productivity dashboard for Windows 10 and 11, in a dark "
 
 ![Goals](docs/screenshots/goals.png)
 
+**Notes**: a searchable list beside an editor that saves as you type
+
+![Notes](docs/screenshots/notes.png)
+
 **Settings**: Windows behaviour, desktop widgets, and personalisation (themes, your own colours, graph colours, name and logo)
 
 ![Settings](docs/screenshots/settings.png)
@@ -124,7 +129,7 @@ Turn off *Launch at Windows startup* in Settings, quit from the tray menu and de
   - **Compact** (under 860 px): a single column with the essentials only. Stat tiles, timer settings, secondary charts and history tables are hidden; the clock and timer get smaller; the heatmap shows only the most recent months; and rows stack vertically.
 - **Restart:** right-click the tray icon → **Restart OBSIDIAN**, or use **Settings → Application → Restart**.
 - **Updating:** put the new build in a folder named `new` next to the exe, so the path is `…\new\OBSIDIAN.exe` (this is where `pyinstaller --distpath dist\new` writes it). OBSIDIAN checks for it every minute. When it finds one, it shows **Update ready · Restart** in the sidebar and **Install update and restart** in the tray menu. One click swaps the exe and restarts, and your data stays put. You can also use **Settings → Install update…** to pick a new `OBSIDIAN.exe` from anywhere.
-- **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+7` switch pages, `Ctrl+N` adds a task, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
+- **Keyboard shortcuts:** `Ctrl+1`…`Ctrl+8` switch pages, `Ctrl+N` adds a task, `Ctrl+Shift+N` starts a note, `Ctrl+R` syncs the calendar and `Space` starts or pauses the timer on the Focus page.
 - **Desktop widget:** turn it on from the tray menu (*Show desktop widget*) or in **Settings → Desktop widget**. It's a compact card with the clock, next event and countdown, your primary objective (tick it off right there), the focus timer with play and pause, and today's progress.
   - **Moving it:** drag it anywhere. It remembers its position, including on other monitors.
   - **Opening OBSIDIAN:** double-click the widget.
