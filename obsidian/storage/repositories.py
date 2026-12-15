@@ -276,6 +276,13 @@ class LabelRepository:
             conn.execute("DELETE FROM focus_labels WHERE id = ?", (label_id,))
 
 
+def _colors(value: str) -> list[tuple[int, int, str]]:
+    try:
+        return [(int(start), int(length), str(color)) for start, length, color in json.loads(value)]
+    except (TypeError, ValueError):
+        return []  # damaged colours must never make the note itself unreadable
+
+
 class NoteRepository:
     def __init__(self, db: Database) -> None:
         self.db = db
@@ -283,7 +290,8 @@ class NoteRepository:
     @staticmethod
     def _row(r) -> Note:
         return Note(id=r["id"], title=r["title"], body=r["body"], pinned=bool(r["pinned"]),
-                    created_at=from_utc_str(r["created_at"]), updated_at=from_utc_str(r["updated_at"]))
+                    created_at=from_utc_str(r["created_at"]), updated_at=from_utc_str(r["updated_at"]),
+                    colors=_colors(r["colors"]), stars=r["stars"], star_color=r["star_color"])
 
     def all(self) -> list[Note]:
         """Pinned first, then the most recently edited."""
@@ -300,9 +308,12 @@ class NoteRepository:
                               (title, body, now, now))
         return self.get(cur.lastrowid)  # type: ignore[arg-type,return-value]
 
-    def update(self, note_id: int, title: str, body: str) -> None:
-        self.db.execute("UPDATE notes SET title = ?, body = ?, updated_at = ? WHERE id = ?",
-                        (title, body, to_utc_str(now_utc()), note_id))
+    def update(self, note_id: int, title: str, body: str, colors: list[tuple[int, int, str]]) -> None:
+        self.db.execute("UPDATE notes SET title = ?, body = ?, colors = ?, updated_at = ? WHERE id = ?",
+                        (title, body, json.dumps(colors), to_utc_str(now_utc()), note_id))
+
+    def set_stars(self, note_id: int, stars: int, color: str) -> None:
+        self.db.execute("UPDATE notes SET stars = ?, star_color = ? WHERE id = ?", (stars, color, note_id))
 
     def set_pinned(self, note_id: int, pinned: bool) -> None:
         self.db.execute("UPDATE notes SET pinned = ? WHERE id = ?", (int(pinned), note_id))
