@@ -3,20 +3,22 @@ from __future__ import annotations
 
 import logging
 from datetime import datetime
+from typing import Callable
 
-from PySide6.QtCore import QRect, QSize, Qt, QTimer
-from PySide6.QtGui import QFont, QFontMetrics, QPainter
+from PySide6.QtCore import QRect, QSize, Qt, QTimer, Signal
+from PySide6.QtGui import QColor, QFont, QFontMetrics, QPainter, QTextCharFormat, QTextCursor, QTextFormat
 from PySide6.QtWidgets import (
-    QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QPlainTextEdit, QStackedWidget, QStyle,
+    QHBoxLayout, QLineEdit, QListWidget, QListWidgetItem, QMenu, QPlainTextEdit, QStackedWidget, QStyle,
     QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
 from obsidian.core.models import Note
 from obsidian.core.timeutil import local_today
 from obsidian.core.validation import ValidationError
-from obsidian.services.notes import MAX_TITLE
+from obsidian.services.notes import MAX_STARS, MAX_TITLE
 from obsidian.ui import icons, privacy, theme
 from obsidian.ui.hub import Hub, Page
+from obsidian.ui.labels import dot_icon, pick_color
 from obsidian.ui.rows import confirm
 from obsidian.ui.widgets import Card, EmptyState, PageHeader, button, icon_button, label
 
@@ -27,6 +29,32 @@ LIST_WIDTH = 290
 ID_ROLE = Qt.ItemDataRole.UserRole
 SUB_ROLE = Qt.ItemDataRole.UserRole + 1
 PIN_ROLE = Qt.ItemDataRole.UserRole + 2
+STARS_ROLE = Qt.ItemDataRole.UserRole + 3  # (count, colour)
+
+
+# Readable on dark themes / on the light one.
+TEXT_COLORS = (("Red", "#F07178", "#C62828"), ("Orange", "#F0A070", "#C2560A"), ("Yellow", "#E8C76A", "#8A6A00"),
+               ("Green", "#7FC88F", "#2E7D32"), ("Blue", "#6FA8FF", "#1F5FBF"), ("Purple", "#B794F6", "#6A3FB5"),
+               ("Pink", "#F08DBB", "#B4286E"))
+
+
+def star_color(note: Note) -> str:
+    return note.star_color or theme.WARNING
+
+
+def fill_color_menu(menu: QMenu, parent: QWidget, apply: Callable[[str | None], None], current: str,
+                    reset: str) -> None:
+    """Preset colours, a picker starting at ``current``, and ``reset`` (applies None)."""
+    def pick() -> None:
+        color = pick_color(parent, current, "Colour")
+        if color:
+            apply(color)
+    for name, on_dark, on_light in TEXT_COLORS:
+        color = on_dark if theme.DARK else on_light
+        menu.addAction(dot_icon(color), name, lambda c=color: apply(c))
+    menu.addSeparator()
+    menu.addAction("More colours…", pick)
+    menu.addAction(reset, lambda: apply(None))
 
 
 def edited_text(when: datetime) -> str:
@@ -64,19 +92,143 @@ class NoteDelegate(QStyledItemDelegate):
         inner = r.adjusted(12, 8, -12, -8)
         head = QRect(inner.left(), inner.top(), inner.width(), 18)
         if index.data(PIN_ROLE):
-            p.drawPixmap(head.right() - 13, head.top() + 2, icons.pixmap("star-fill", 13, theme.ACCENT))
+            p.drawPixmap(head.right() - 13, head.top() + 2, icons.pixmap("thumbtack", 14, theme.ACCENT))
             head.setWidth(head.width() - 20)
         align = Qt.AlignmentFlag.AlignLeft | Qt.AlignmentFlag.AlignVCenter
+        sub = QRect(inner.left(), inner.top() + 21, inner.width(), 17)
+        stars, colour = index.data(STARS_ROLE) or (0, "")
+        for _ in range(stars):
+            p.drawPixmap(sub.left(), sub.top() + 2, icons.pixmap("star-fill", 12, colour))
+            sub.setLeft(sub.left() + 13)
+        if stars:
+            sub.setLeft(sub.left() + 6)
         for rect, font, colour, text in (
             (head, theme.font(13, QFont.Weight.DemiBold), theme.TEXT, index.data(Qt.ItemDataRole.DisplayRole)),
-            (QRect(inner.left(), inner.top() + 21, inner.width(), 17), theme.font(12), theme.TEXT_2,
-             index.data(SUB_ROLE)),
+            (sub, theme.font(12), theme.TEXT_2, index.data(SUB_ROLE)),
         ):
             p.setFont(font)
             p.setPen(theme.qcolor(colour))
             p.drawText(rect, align, QFontMetrics(font).elidedText(text or "", Qt.TextElideMode.ElideRight,
                                                                   rect.width()))
         p.restore()
+
+
+class NoteEditor(QPlainTextEdit):
+    """Plain text plus one kind of formatting: the colour of the letters."""
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.last_color = "#6FA8FF"
+
+    def load(self, text: str, colors: list[tuple[int, int, str]]) -> None:
+        doc = self.document()
+        doc.setUndoRedoEnabled(False)  # Ctrl+Z must not bring back the previous note
+        self.clear()
+        self.setCurrentCharFormat(QTextCharFormat())  # nor should its colour carry over
+        self.setPlainText(text)
+        cursor = QTextCursor(doc)
+        for start, length, color in colors:
+            cursor.setPosition(start)
+            cursor.setPosition(start + length, QTextCursor.MoveMode.KeepAnchor)
+            fmt = QTextCharFormat()
+            fmt.setForeground(QColor(color))
+            cursor.setCharFormat(fmt)
+        doc.setUndoRedoEnabled(True)
+        self.moveCursor(QTextCursor.MoveOperation.Start)
+
+    def colors(self) -> list[tuple[int, int, str]]:
+        spans = []
+        block = self.document().begin()
+        while block.isValid():
+            it = block.begin()
+            while not it.atEnd():
+                frag = it.fragment()
+                if frag.charFormat().hasProperty(QTextFormat.Property.ForegroundBrush):
+                    spans.append((frag.position(), frag.length(),
+                                  frag.charFormat().foreground().color().name().upper()))
+                it += 1
+            block = block.next()
+        return spans
+
+    def set_color(self, color: str | None) -> None:
+        """Colour the selected text, or what's typed next if nothing is selected. None removes it."""
+        fmt = QTextCharFormat()
+        if color:
+            fmt.setForeground(QColor(color))
+            self.last_color = color
+        cursor = self.textCursor()
+        cursor.setCharFormat(fmt)
+        if cursor.hasSelection():
+            # A selection is drawn in its own colour, so drop it: otherwise nothing seems to happen.
+            cursor.setPosition(cursor.selectionEnd())
+            self.setTextCursor(cursor)
+        else:
+            self.setCurrentCharFormat(fmt)
+        self.setFocus()
+
+    def fill_color_menu(self, menu: QMenu) -> None:
+        fill_color_menu(menu, self, self.set_color, self.last_color, "Remove colour")
+
+    def contextMenuEvent(self, event) -> None:
+        menu = self.createStandardContextMenu()
+        menu.addSeparator()
+        self.fill_color_menu(menu.addMenu("Text colour"))
+        menu.exec(event.globalPos())
+        menu.deleteLater()
+
+
+class StarRating(QWidget):
+    """Five stars: click the third for three, click it again to clear. Right-click for the colour."""
+    rated = Signal(int)
+    colored = Signal(str)  # "" = back to gold
+    STAR, GAP = 18, 4
+
+    def __init__(self, parent: QWidget | None = None) -> None:
+        super().__init__(parent)
+        self.stars, self.color = 0, theme.WARNING
+        self._hover = 0
+        self.setFixedSize(MAX_STARS * (self.STAR + self.GAP), self.STAR + 4)
+        self.setMouseTracking(True)
+        self.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.setToolTip("Rate this note. Click the same star again to clear it.")
+
+    def show_rating(self, stars: int, color: str) -> None:
+        self.stars, self.color = stars, color
+        self.update()
+
+    def _at(self, event) -> int:
+        return max(1, min(MAX_STARS, int(event.position().x()) // (self.STAR + self.GAP) + 1))
+
+    def mouseMoveEvent(self, event) -> None:
+        self._hover = self._at(event)
+        self.update()
+
+    def leaveEvent(self, event) -> None:
+        self._hover = 0
+        self.update()
+
+    def mousePressEvent(self, event) -> None:
+        if event.button() == Qt.MouseButton.LeftButton:
+            n = self._at(event)
+            self._hover = 0  # show the new rating, not the hover preview
+            self.rated.emit(0 if n == self.stars else n)
+
+    def color_menu(self, pos) -> None:
+        menu = QMenu(self)
+        fill_color_menu(menu, self, lambda c: self.colored.emit(c or ""), self.color, "Gold (default)")
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(pos)
+
+    def contextMenuEvent(self, event) -> None:
+        self.color_menu(event.globalPos())
+
+    def paintEvent(self, _event) -> None:
+        p = QPainter(self)
+        lit = self._hover or self.stars
+        for i in range(MAX_STARS):
+            name, color = ("star-fill", self.color) if i < lit else ("star", theme.TEXT_3)
+            p.drawPixmap(i * (self.STAR + self.GAP), 2, icons.pixmap(name, self.STAR, color))
+        p.end()
 
 
 class NotesPage(Page):
@@ -153,14 +305,30 @@ class NotesPage(Page):
         self.title.textEdited.connect(self._edited)
         self.title.returnPressed.connect(lambda: self.body.setFocus())
         top.addWidget(self.title, 1)
-        self.pin_btn = icon_button("star", "Pin to the top")
+        self.color_btn = icon_button("palette", "Text colour: select some text, then pick a colour")
+        self.color_btn.clicked.connect(self._color_menu)
+        top.addWidget(self.color_btn)
+        self.pin_btn = icon_button("thumbtack", "Pin to the top")
         self.pin_btn.clicked.connect(self._toggle_pin)
         top.addWidget(self.pin_btn)
         self.delete_btn = icon_button("trash", "Delete this note")
         self.delete_btn.clicked.connect(self._delete)
         top.addWidget(self.delete_btn)
         sl.addLayout(top)
-        self.body = QPlainTextEdit()
+        rate = QHBoxLayout()
+        rate.setContentsMargins(2, 0, 0, 2)
+        rate.setSpacing(4)
+        self.rating = StarRating()
+        self.rating.rated.connect(lambda n: self._rate(stars=n))
+        self.rating.colored.connect(lambda c: self._rate(color=c))
+        rate.addWidget(self.rating)
+        self.star_color_btn = icon_button("palette", "Star colour", size=14)
+        self.star_color_btn.clicked.connect(lambda: self.rating.color_menu(
+            self.star_color_btn.mapToGlobal(self.star_color_btn.rect().bottomLeft())))
+        rate.addWidget(self.star_color_btn)
+        rate.addStretch(1)
+        sl.addLayout(rate)
+        self.body = NoteEditor()
         self.body.setPlaceholderText("Start writing…")
         self.body.setStyleSheet("background: transparent; border: none; padding: 0; font-size: 14px;")
         self.body.document().setDocumentMargin(2)  # line up with the title
@@ -214,6 +382,7 @@ class NotesPage(Page):
             item.setData(SUB_ROLE, "  ·  ".join(x for x in (edited_text(n.updated_at),
                                                             privacy.mask(preview(n))) if x))
             item.setData(PIN_ROLE, n.pinned)
+            item.setData(STARS_ROLE, (n.stars, star_color(n)))
             self.list.addItem(item)
             if n.id == self.note_id:
                 self.list.setCurrentItem(item)
@@ -275,10 +444,11 @@ class NotesPage(Page):
         self._unsaved = False
         self.note_id = note.id if note else None
         self.title.setText(note.title if note else "")
-        self.body.setPlainText(note.body if note else "")
+        self.body.load(note.body if note else "", note.colors if note else [])
         self._loading = False
         if note:
             self._show_pin(note.pinned)
+            self.rating.show_rating(note.stars, star_color(note))
             self._show_status(f"Edited {edited_text(note.updated_at)}")
         self._show_panes()
 
@@ -297,7 +467,7 @@ class NotesPage(Page):
             return True
         try:
             self._unsaved = False  # before saving: the change signal re-enters refresh()
-            self.notes.save(self.note_id, self.title.text(), self.body.toPlainText())
+            self.notes.save(self.note_id, self.title.text(), self.body.toPlainText(), self.body.colors())
         except Exception as exc:  # validation, disk full, locked database...
             self._unsaved = True
             if not isinstance(exc, ValidationError):
@@ -314,9 +484,23 @@ class NotesPage(Page):
         self.status.setStyleSheet(f"color: {theme.DANGER};" if error else "")
 
     def _show_pin(self, pinned: bool) -> None:
-        self.pin_btn.setIcon(icons.icon("star-fill" if pinned else "star", theme.ACCENT if pinned else theme.TEXT_2,
+        self.pin_btn.setIcon(icons.icon("thumbtack", theme.ACCENT if pinned else theme.TEXT_2,
                                         theme.ACCENT_HI if pinned else theme.TEXT, 16))
         self.pin_btn.setToolTip("Unpin" if pinned else "Pin to the top")
+
+    def _rate(self, stars: int | None = None, color: str | None = None) -> None:
+        note = self.notes.get(self.note_id)
+        if note is not None:
+            self.notes.set_stars(note.id, note.stars if stars is None else stars,
+                                 note.star_color if color is None else color)
+            note = self.notes.get(note.id)
+            self.rating.show_rating(note.stars, star_color(note))
+
+    def _color_menu(self) -> None:
+        menu = QMenu(self)
+        self.body.fill_color_menu(menu)
+        menu.aboutToHide.connect(menu.deleteLater)
+        menu.popup(self.color_btn.mapToGlobal(self.color_btn.rect().bottomLeft()))
 
     def _toggle_pin(self) -> None:
         note = self.notes.get(self.note_id)

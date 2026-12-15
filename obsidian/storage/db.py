@@ -109,6 +109,12 @@ MIGRATIONS: list[str] = [
     );
     CREATE INDEX idx_notes_order ON notes(pinned, updated_at);
     """,
+    # v5: notes get text colours (JSON [[start, length, "#RRGGBB"], ...]) and a 0-5 star rating
+    """
+    ALTER TABLE notes ADD COLUMN colors TEXT NOT NULL DEFAULT '[]';
+    ALTER TABLE notes ADD COLUMN stars INTEGER NOT NULL DEFAULT 0;
+    ALTER TABLE notes ADD COLUMN star_color TEXT NOT NULL DEFAULT '';
+    """,
 ]
 
 

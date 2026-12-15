@@ -158,3 +158,98 @@ def test_compact_window_shows_one_pane_at_a_time(window, ctx, qapp):
     assert page.list_card.isVisible() and not page.editor_card.isVisible()
     window.apply_layout_mode("wide", force=True)
     assert page.list_card.isVisible() and page.editor_card.isVisible()
+
+
+def _select(editor, start, end):
+    from PySide6.QtGui import QTextCursor
+    c = editor.textCursor()
+    c.setPosition(start)
+    c.setPosition(end, QTextCursor.MoveMode.KeepAnchor)
+    editor.setTextCursor(c)
+
+
+def test_colour_selected_text_is_saved_and_comes_back(window, ctx, qapp):
+    page = _open(window, ctx, qapp)
+    page.new_note()
+    mine = page.note_id
+    page.body.setPlainText("plain 😀 red\nsecond line")
+    _select(page.body, 9, 12)                                # "red" (the emoji counts as two)
+    page.body.set_color("#f07178")
+    assert page.save_timer.isActive()                        # colouring alone is a change to save
+    assert page.flush()
+    assert ctx.notes.get(mine).colors == [(9, 3, "#F07178")]
+    assert ctx.notes.get(mine).body == "plain 😀 red\nsecond line"
+
+    page.new_note()                                          # no colour or undo leaks between notes
+    QTest.keyClicks(page.body, "clean")
+    assert page.body.colors() == []
+    page.body.undo()
+    page.body.undo()
+    assert "red" not in page.body.toPlainText()
+    page.open_note(mine)
+    assert page.body.colors() == [(9, 3, "#F07178")]
+    assert not page._unsaved                                 # opening it isn't an edit
+
+
+def test_colour_follows_edits_and_can_be_undone_or_removed(window, ctx, qapp):
+    page = _open(window, ctx, qapp)
+    n = ctx.notes.create("", "aaa bbb")
+    ctx.notes.save(n.id, "", "aaa bbb", [(4, 3, "#112233")])
+    page.open_note(n.id)
+    page.body.moveCursor(page.body.textCursor().MoveOperation.Start)
+    QTest.keyClicks(page.body, "xx")
+    page.flush()
+    assert ctx.notes.get(n.id).colors == [(6, 3, "#112233")]  # moved along with its text
+    _select(page.body, 0, 9)
+    page.body.set_color(None)
+    assert page.body.colors() == []
+    page.body.undo()
+    assert page.body.colors() == [(6, 3, "#112233")]
+
+
+def test_colour_without_a_selection_applies_to_new_typing(window, ctx, qapp):
+    page = _open(window, ctx, qapp)
+    page.new_note()
+    QTest.keyClicks(page.body, "ab")
+    page.body.set_color("#00FF00")
+    QTest.keyClicks(page.body, "cd")
+    assert page.body.toPlainText() == "abcd" and page.body.colors() == [(2, 2, "#00FF00")]
+
+
+def test_bad_colours_never_break_a_note(ctx):
+    n = ctx.notes.create("t", "hello")
+    ctx.notes.save(n.id, "t", "hello", [(0, 2, "#aabbcc"), (2, 1, "#AABBCC"), (1, 3, "red"), (4, 99, "#000000")])
+    assert ctx.notes.get(n.id).colors == [(0, 3, "#AABBCC"), (4, 1, "#000000")]
+    ctx.notes.save(n.id, "t", "hel")                         # colours trimmed with the text
+    assert ctx.notes.get(n.id).colors == [(0, 3, "#AABBCC")]
+    ctx.db.execute("UPDATE notes SET colors = 'garbage' WHERE id = ?", (n.id,))
+    assert ctx.notes.get(n.id).body == "hel" and ctx.notes.get(n.id).colors == []
+
+
+def test_rate_with_up_to_five_stars_in_any_colour(window, ctx, qapp):
+    from PySide6.QtCore import QPoint, Qt
+    page = _open(window, ctx, qapp)
+    page.new_note()
+    mine = page.note_id
+    QTest.keyClicks(page.body, "unsaved words")
+    r = page.rating
+
+    def click(n):
+        QTest.mouseClick(r, Qt.MouseButton.LeftButton, pos=QPoint((n - 1) * (r.STAR + r.GAP) + 5, 8))
+        return ctx.notes.get(mine).stars
+    assert [click(5), click(3), click(3)] == [5, 3, 0]       # same star again clears
+    click(4)
+    r.colored.emit("#f08dbb")
+    note = ctx.notes.get(mine)
+    assert (note.stars, note.star_color, r.color) == (4, "#F08DBB", "#F08DBB")
+    assert page.body.toPlainText() == "unsaved words"        # rating never disturbs the typing
+    assert page.list.currentItem().data(256 + 3) == (4, "#F08DBB")
+    page.new_note()
+    assert r.stars == 0                                      # each note has its own
+    page.open_note(mine)
+    assert r.stars == 4
+    r.colored.emit("")
+    assert ctx.notes.get(mine).star_color == "" and ctx.notes.get(mine).stars == 4
+    for bad in ((6, ""), (-1, ""), (3, "pink")):
+        with pytest.raises(ValidationError):
+            ctx.notes.set_stars(mine, *bad)

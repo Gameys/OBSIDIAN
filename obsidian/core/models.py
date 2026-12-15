@@ -82,6 +82,10 @@ class Note:
     pinned: bool
     created_at: datetime
     updated_at: datetime
+    # Coloured stretches of ``body``: (start, length, "#RRGGBB"), counted in UTF-16 units like Qt.
+    colors: list[tuple[int, int, str]] = field(default_factory=list)
+    stars: int = 0        # rating, 0-5
+    star_color: str = ""  # "#RRGGBB", or "" for the theme's gold
 
     @property
     def blank(self) -> bool:

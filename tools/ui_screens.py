@@ -79,6 +79,15 @@ def seed(ctx) -> None:
             n = ctx.notes.create(title, body)
             if title == "Books to read":
                 ctx.notes.set_pinned(n.id, True)
+                ctx.notes.set_stars(n.id, 4)
+            elif title == "Lisbon offsite":
+                ctx.notes.set_stars(n.id, 2, "#6FA8FF")
+            elif title == "Sync release ideas":
+                ctx.notes.set_stars(n.id, 5, "#F08DBB")
+                ctx.notes.save(n.id, title, body, [
+                    (body.index(text), len(text), color) for text, color in
+                    (("What went well", "#7FC88F"), ("finally boring", "#E8C76A"), ("Next", "#6FA8FF"),
+                     ("do we still need the old importer?", "#F07178"))])
 
     cr = CalendarRepository(ctx.db)
     cals = [CalendarInfo("google", "me@example.com", "Work", "#8FA6C8", True, "me@example.com"),

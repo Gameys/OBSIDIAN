@@ -18,6 +18,7 @@ PATHS: dict[str, str] = {
     "focus": '<circle cx="12" cy="13.2" r="7.6"/><path d="M12 9.4v3.8l2.4 1.6M9.6 2.8h4.8M19 6.4l1.4-1.4"/>',
     "analytics": '<path d="M4 20.5h16.5M6.5 17V12M11 17V6.5M15.5 17v-7.5M20 17V9"/>',
     "settings": '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2.2"/><circle cx="9" cy="17" r="2.2"/>',
+    "thumbtack": '<path d="M9 3.8h6M10 3.8v5.6l-3 3.4v1.4h10v-1.4l-3-3.4V3.8M12 14.2v6"/>',
     "notes": '<path d="M6.5 3.5h7.8l4.2 4.2v10.8a2 2 0 0 1-2 2h-10a2 2 0 0 1-2-2v-13a2 2 0 0 1 2-2z"/>'
              '<path d="M14 3.8V8h4.2M8 12h7M8 15.8h4.6"/>',
     "plus": '<path d="M12 5.5v13M5.5 12h13"/>',
