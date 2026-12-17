@@ -115,6 +115,13 @@ MIGRATIONS: list[str] = [
     ALTER TABLE notes ADD COLUMN stars INTEGER NOT NULL DEFAULT 0;
     ALTER TABLE notes ADD COLUMN star_color TEXT NOT NULL DEFAULT '';
     """,
+    # v6: how was the day, 0-10 (no row: not rated)
+    """
+    CREATE TABLE day_ratings (
+        day   TEXT    PRIMARY KEY,
+        score INTEGER NOT NULL CHECK (score BETWEEN 0 AND 10)
+    );
+    """,
 ]
 
 
