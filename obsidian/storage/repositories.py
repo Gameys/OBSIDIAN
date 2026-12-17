@@ -322,6 +322,26 @@ class NoteRepository:
         self.db.execute("DELETE FROM notes WHERE id = ?", (note_id,))
 
 
+class DayRatingRepository:
+    def __init__(self, db: Database) -> None:
+        self.db = db
+
+    def get(self, day: date) -> int | None:
+        r = self.db.query_one("SELECT score FROM day_ratings WHERE day = ?", (day.isoformat(),))
+        return r["score"] if r else None
+
+    def set(self, day: date, score: int | None) -> None:
+        if score is None:
+            self.db.execute("DELETE FROM day_ratings WHERE day = ?", (day.isoformat(),))
+        else:
+            self.db.execute("INSERT OR REPLACE INTO day_ratings(day, score) VALUES(?,?)", (day.isoformat(), score))
+
+    def between(self, start: date, end: date) -> dict[date, int]:
+        rows = self.db.query("SELECT day, score FROM day_ratings WHERE day BETWEEN ? AND ? ORDER BY day",
+                             (start.isoformat(), end.isoformat()))
+        return {date.fromisoformat(r["day"]): r["score"] for r in rows}
+
+
 class CalendarRepository:
     def __init__(self, db: Database) -> None:
         self.db = db

@@ -13,6 +13,7 @@ from obsidian.integrations.windows import StartupManager
 from obsidian.services.agenda_tasks import AgendaTaskLinker
 from obsidian.services.analytics import AnalyticsService
 from obsidian.services.calendar_sync import CalendarSyncService
+from obsidian.services.day_rating import DayRatingService
 from obsidian.services.focus import PomodoroEngine
 from obsidian.services.goals import GoalService
 from obsidian.services.labels import LabelService
@@ -21,7 +22,7 @@ from obsidian.services.settings import SettingsService
 from obsidian.services.tasks import TaskService
 from obsidian.storage.db import Database, DatabaseKeyError, is_plaintext
 from obsidian.storage.repositories import (
-    CalendarRepository, FocusRepository, GoalRepository, LabelRepository, NoteRepository, SettingsRepository,
+    CalendarRepository, DayRatingRepository, FocusRepository, GoalRepository, LabelRepository, NoteRepository, SettingsRepository,
     TaskRepository,
 )
 
@@ -42,6 +43,7 @@ class AppContext:
     agenda: AgendaTaskLinker | None = None
     labels: LabelService | None = None
     notes: NoteService | None = None
+    ratings: DayRatingService | None = None
 
     def close(self) -> None:
         self.db.close()
@@ -104,4 +106,5 @@ def build_context(db_path: Path | str | None = None, store: SecureStore | None =
         agenda=AgendaTaskLinker(tasks, calendar, settings),
         labels=labels,
         notes=NoteService(NoteRepository(db)),
+        ratings=DayRatingService(DayRatingRepository(db)),
     )

@@ -11,6 +11,7 @@ from obsidian.core.timeutil import format_duration, format_hours, local_today, n
 from obsidian.core.validation import ValidationError
 from obsidian.ui import theme
 from obsidian.ui import privacy
+from obsidian.ui.day_rating import DayRatingCard
 from obsidian.ui.hub import Hub, Page
 from obsidian.ui.pep_talk_banner import PepTalkBanner
 from obsidian.ui.rows import EventRow, TaskRow, TaskDialog, relative_day
@@ -152,6 +153,9 @@ class DashboardPage(Page):
         self.prog_card.body.addLayout(prow)
         grid.add("prog", self.prog_card)
 
+        self.rating_card = DayRatingCard(ctx, hub)
+        grid.add("rate", self.rating_card)
+
         # Stat tiles -----------------------------------------------------------
         self.t_focus = StatTile("Focus today", "focus")
         self.t_done = StatTile("Completed", "tasks")
@@ -184,16 +188,17 @@ class DashboardPage(Page):
         self.task_card.body.addStretch(1)
         grid.add("tasks", self.task_card)
         grid.define("wide", 4, [("clock", 0, 0, 1, 3), ("next", 0, 3, 1, 1), ("obj", 1, 0, 1, 2),
-                                ("prog", 1, 2, 1, 2), ("t0", 2, 0, 1, 1), ("t1", 2, 1, 1, 1),
-                                ("t2", 2, 2, 1, 1), ("t3", 2, 3, 1, 1), ("up", 3, 0, 1, 2),
-                                ("tasks", 3, 2, 1, 2)])
+                                ("prog", 1, 2, 1, 2), ("rate", 2, 0, 1, 4),
+                                ("t0", 3, 0, 1, 1), ("t1", 3, 1, 1, 1), ("t2", 3, 2, 1, 1),
+                                ("t3", 3, 3, 1, 1), ("up", 4, 0, 1, 2), ("tasks", 4, 2, 1, 2)])
         grid.define("medium", 2, [("clock", 0, 0, 1, 2), ("next", 1, 0, 1, 1), ("prog", 1, 1, 1, 1),
-                                  ("obj", 2, 0, 1, 2), ("t0", 3, 0, 1, 1), ("t1", 3, 1, 1, 1),
-                                  ("t2", 4, 0, 1, 1), ("t3", 4, 1, 1, 1), ("up", 5, 0, 1, 1),
-                                  ("tasks", 5, 1, 1, 1)])
+                                  ("obj", 2, 0, 1, 2), ("rate", 3, 0, 1, 2), ("t0", 4, 0, 1, 1),
+                                  ("t1", 4, 1, 1, 1), ("t2", 5, 0, 1, 1), ("t3", 5, 1, 1, 1),
+                                  ("up", 6, 0, 1, 1), ("tasks", 6, 1, 1, 1)])
         # compact: essentials only, no stat tiles
         grid.define("compact", 1, [("clock", 0, 0, 1, 1), ("next", 1, 0, 1, 1), ("obj", 2, 0, 1, 1),
-                                   ("prog", 3, 0, 1, 1), ("tasks", 4, 0, 1, 1), ("up", 5, 0, 1, 1)])
+                                   ("prog", 3, 0, 1, 1), ("rate", 4, 0, 1, 1), ("tasks", 5, 0, 1, 1),
+                                   ("up", 6, 0, 1, 1)])
         grid.apply("wide")
         self.mode = "wide"
         lay.addStretch(1)

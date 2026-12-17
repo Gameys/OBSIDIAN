@@ -65,6 +65,9 @@ def seed(ctx) -> None:
                        "WHEN 2 THEN ? ELSE ? END WHERE kind = 'focus'", tuple(ids))
         ctx.labels.select(ids[1])
 
+    if ctx.ratings is not None:
+        for i, score in enumerate((8, 6, 7, 4, 9, 7)):
+            ctx.ratings.rate(today - timedelta(days=i), score)
     if ctx.notes is not None:
         for title, body in (
             ("Books to read", "Deep Work\nThe Pragmatic Programmer\nFour Thousand Weeks"),
