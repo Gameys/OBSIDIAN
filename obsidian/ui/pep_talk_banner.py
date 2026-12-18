@@ -22,7 +22,7 @@ MOOD_STYLE = {  # (icon, colour)
     "marathon": ("star-fill", "WARNING"),
     "idle_morning": ("sun", "TEXT_2"), "idle_late": ("flame", "WARNING"), "behind": ("clock", "WARNING"),
     "on_track": ("check", "SUCCESS"), "target_met": ("star-fill", "SUCCESS"), "grinder": ("flame", "ACCENT"),
-    "late_night": ("clock", "TEXT_2"),
+    "late_night": ("moon", "ACCENT"),
 }
 
 

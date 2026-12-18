@@ -99,7 +99,7 @@ def at(hour, minute=0):
     (15, 120, 40, False, "on_track"),
     (17, 240, 30, False, "target_met"),
     (14, 130, 125, True, "grinder"),        # 2h+ nearly non-stop -> touch grass
-    (21, 380, 20, False, "grinder"),        # 1.5x the target
+    (20, 380, 20, False, "grinder"),        # 1.5x the target
     (23, 100, 30, True, "late_night"),
 ])
 def test_moods(hour, focus, recent, running, expected):
@@ -158,9 +158,26 @@ def test_ten_hours_of_focus_gets_marathon_phrases():
                              target_minutes=240, recent_minutes=30, running=False)
     assert pt.mood(state(599)) != "marathon"
     assert pt.mood(state(600)) == "marathon"
-    assert pt.mood(state(700, hour=1)) == "marathon"   # beats the late-night nagging
+    assert pt.mood(state(700, hour=1)) == "marathon"   # even at night
     assert len(pt.PHRASES["marathon"]) >= 10
     for phrase in pt.PHRASES["marathon"]:
         text = pt.fill(phrase, state(615))
         assert "{" not in text and "}" not in text      # every placeholder fills in
     assert pt.pick("marathon", random.Random(1)) in pt.PHRASES["marathon"]
+
+
+def test_nights_only_motivate():
+    import re
+    from datetime import datetime
+    from obsidian.services import pep_talk as pt
+
+    def mood(hour, focus, recent=0, running=False):
+        return pt.mood(pt.FocusState(now=datetime(2026, 12, 18, hour, 0).astimezone(), focus_minutes=focus,
+                                     target_minutes=240, recent_minutes=recent, running=running))
+    for hour in (21, 22, 23, 0, 2, 4):                 # idle, behind, grinding or done: never a roast
+        assert {mood(hour, f, r) for f, r in ((0, 0), (20, 0), (200, 150), (300, 0))} == {"late_night"}
+        assert mood(hour, 600) == "marathon"
+    assert mood(20, 0) == "idle_late" and mood(5, 0) == "idle_morning"
+    nag = re.compile(r"\b(bed|rest|log off|close the laptop|go outside|tomorrow still)\b", re.I)
+    for phrase in pt.PHRASES["late_night"] + pt.PHRASES["marathon"]:
+        assert not nag.search(phrase), phrase

@@ -13,6 +13,8 @@ from obsidian.core.timeutil import format_hours
 
 DAY_START_HOUR = 8    # expected pace ramps from 08:00 ...
 DAY_END_HOUR = 20     # ... to the full daily target at 20:00
+NIGHT_START_HOUR = 21  # from 21:00 until 05:00 it only ever motivates, whatever the numbers say
+NIGHT_END_HOUR = 5
 GRIND_MINUTES = 120   # near-continuous focus that earns a "touch grass"
 MARATHON_MINUTES = 600  # 10 hours focused in one day: a league of its own
 
@@ -40,7 +42,7 @@ def mood(s: FocusState) -> str:
     hour = s.now.hour
     if s.focus_minutes >= MARATHON_MINUTES:
         return "marathon"
-    if (hour >= 23 or hour < 4) and (s.running or s.recent_minutes > 0):
+    if hour >= NIGHT_START_HOUR or hour < NIGHT_END_HOUR:
         return "late_night"
     if s.recent_minutes >= GRIND_MINUTES or (s.target_minutes and s.focus_minutes >= 1.5 * s.target_minutes):
         return "grinder"
@@ -139,22 +141,36 @@ PHRASES: dict[str, list[str]] = {
         "{focus} focused. Your chair has filed for workers' comp.",
         "Ten hours of focus. That's not a workday, that's a legend's origin story.",
         "{focus}. At this point the timer should be timing you breaks.",
-        "You've out-focused 99% of the planet today. Respectfully: go eat something.",
+        "You've out-focused 99% of the planet today. Take a bow.",
         "10+ hours. The grass outside has forgotten what you look like.",
-        "{focus} in one day. Save some ambition for tomorrow.",
+        "{focus} in one day. Most people call that a week.",
         "Ten hours deep. Your future self is building you a statue.",
         "Achievement unlocked: Absolute Unit. Hydrate.",
-        "{focus} focused and it's {time}. Hall of fame. Now log off.",
-        "This is what 'no days off' actually looks like. Respect, and rest.",
+        "{focus} focused and it's {time}. Hall of fame.",
+        "This is what 'no days off' actually looks like. Respect.",
         "Ten hours. The dream isn't chasing you — you're chasing it down.",
     ],
-    "late_night": [
-        "It's {time}. Sleep is also productive.",
-        "Grinding at {time}? Bed. Now.",
-        "Your brain stops saving progress after midnight.",
-        "Night owl mode on — tomorrow still exists.",
-        "Close the laptop. The tasks will be here in the morning.",
-        "Legends rest too. Go to bed.",
+    "late_night": [  # only ever encouraging: no guilt, no "go to bed"
+        "While they're out at night, you're building at night.",
+        "They sleep on their dreams. You stay up for yours.",
+        "The city's asleep. Your ambition isn't.",
+        "It's {time} and you're still here. That's the difference.",
+        "Nobody sees these hours. Everybody will see the results.",
+        "Quiet night, loud future.",
+        "The night shift builds empires.",
+        "No notifications, no noise. Just you and the goal.",
+        "They'll call it luck. They won't have seen you at {time}.",
+        "Stars only come out at night. So do you.",
+        "One more session while the world is on pause.",
+        "Tonight's work is tomorrow's head start.",
+        "The day isn't over until you say it is.",
+        "Finish strong. The last hour counts as much as the first.",
+        "While they're watching stories, you're writing yours.",
+        "Dark outside, locked in inside.",
+        "Every late night is a brick. Look at what you're building.",
+        "You don't need daylight to shine.",
+        "Strong till the end. That's who you are.",
+        "Future you is going to thank you for tonight.",
     ],
 }
 
