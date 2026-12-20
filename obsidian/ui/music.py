@@ -25,16 +25,29 @@ class MusicHub(QObject):
         self.state = NowPlaying()
         self.available = media_available() if available is None else available
         self._users = 0
+        self._holders: set[int] = set()  # widgets that only listen while visible
         self._art_cache: tuple[bytes | None, QImage | None] = (None, None)
         self._incoming.connect(self._apply, Qt.ConnectionType.QueuedConnection)
         factory = watcher_factory or MediaSessionWatcher
-        self.watcher = factory(self._incoming.emit, lambda: self._users > 0)
+        self.watcher = factory(self._incoming.emit, lambda: self._users > 0 or bool(self._holders))
         self._started = False
 
     # ---- users ---------------------------------------------------------------------
     def attach(self, widget: QObject) -> None:
+        """Keep listening until ``widget`` is destroyed."""
         self._users += 1
         widget.destroyed.connect(self._detach)
+        self._listen()
+
+    def hold(self, widget: QObject) -> None:
+        """Keep listening until ``release(widget)``."""
+        self._holders.add(id(widget))
+        self._listen()
+
+    def release(self, widget: QObject) -> None:
+        self._holders.discard(id(widget))
+
+    def _listen(self) -> None:
         if self.available and not self._started:
             self._started = bool(self.watcher.start())
         self.watcher.poke()

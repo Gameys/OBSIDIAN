@@ -140,6 +140,16 @@ def main(out_dir: str) -> None:
     from obsidian.ui.main_window import MainWindow
 
     theme.apply(app)
+    # A made-up song: never whatever is really playing on this PC.
+    import time
+    from obsidian.integrations.media_session import APPLE_MUSIC_AUMID, PLAYING, NowPlaying
+    from obsidian.ui import music
+    from tests.conftest import FakeMediaWatcher
+    player = music.MusicHub(watcher_factory=FakeMediaWatcher, available=True)
+    player.state = NowPlaying(app_id=APPLE_MUSIC_AUMID, title="Golden Hour", artist="Demo Artist",
+                              album="Sunset Sessions", status=PLAYING, position=83, duration=211,
+                              sampled_at=time.monotonic(), can_prev=True, can_next=True, can_toggle=True)
+    music.set_music_hub(player)
     out = Path(out_dir)
     out.mkdir(parents=True, exist_ok=True)
 
@@ -153,6 +163,7 @@ def main(out_dir: str) -> None:
         app.processEvents()
         win0.grab().save(str(out / f"onboarding_{i}.png"))
     win0.quit()
+    music.set_music_hub(player)
 
     ctx = build_context(Path(tmp) / "demo.db", SecureStore("ui-test"), FakeStartup())
     ctx.settings.set("onboarded", True)
